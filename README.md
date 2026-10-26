@@ -70,14 +70,12 @@
 ```bash
 sudo git clone https://github.com/a-lang/f2b-dashboard.git /opt/f2b-dashboard
 cd /opt/f2b-dashboard
+chmod +x bin/f2b-parse.sh bin/f2b-geoip.sh
 ```
 
 ### 初始設定
 
 ```bash
-mkdir -p dashboard/data
-chmod +x bin/f2b-parse.sh bin/f2b-geoip.sh
-
 # 安裝 cron 排程（每 5 分鐘）
 (crontab -l 2>/dev/null; echo "*/5 * * * * /opt/f2b-dashboard/bin/f2b-parse.sh /var/log/fail2ban.log /opt/f2b-dashboard/dashboard/data && /opt/f2b-dashboard/bin/f2b-geoip.sh /opt/f2b-dashboard/dashboard/data/dashboard.json /opt/f2b-dashboard/dashboard/data/geo-cache.json") | crontab -
 ```
