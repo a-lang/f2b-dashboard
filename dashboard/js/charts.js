@@ -30,8 +30,6 @@
       asterisk: getCSSVar('--chart-asterisk'),
       total: getCSSVar('--chart-total'),
       map: getCSSVar('--chart-map'),
-      arc: getCSSVar('--chart-arc') || getCSSVar('--chart-map'),
-      server: getCSSVar('--chart-server') || getCSSVar('--chart-total'),
       grid: getCSSVar('--chart-grid'),
       text: getCSSVar('--chart-text'),
       bg: getCSSVar('--chart-bg'),
@@ -78,6 +76,37 @@
     var key = 'charts.' + jail;
     var label = t(key);
     return label !== key ? label : jail;
+  }
+
+  /**
+   * Build pie data for the top N entries, merging the rest into an "Other" slice.
+   * @param {object[]} entries - Array of {name, value} entries with positive values
+   * @param {number} topN - Number of slices to keep before merging the remainder
+   * @returns {object[]} Pie data array for ECharts
+   */
+  function buildTopNPieData(entries, topN) {
+    var sorted = entries.slice().sort(function (a, b) { return b.value - a.value; });
+    var pieData = [];
+    var otherValue = 0;
+    for (var i = 0; i < sorted.length; i++) {
+      if (i < topN) {
+        pieData.push({
+          name: sorted[i].name,
+          value: sorted[i].value,
+          itemStyle: { color: getJailColor(i) }
+        });
+      } else {
+        otherValue += sorted[i].value;
+      }
+    }
+    if (sorted.length > topN) {
+      pieData.push({
+        name: t('common.other'),
+        value: otherValue,
+        itemStyle: { color: getCSSVar('--text-muted') }
+      });
+    }
+    return pieData;
   }
 
   /**
@@ -713,12 +742,37 @@
   /**
    * Resize all chart instances on window resize.
    */
+  var _lastNarrowLayout = null;
+
   function handleResize() {
     Object.keys(chartInstances).forEach(function (id) {
       if (chartInstances[id] && !chartInstances[id].isDisposed()) {
         chartInstances[id].resize();
       }
     });
+
+    var narrowChart = null;
+    if (_regionChartRenderParams) {
+      narrowChart = getChartInstance(_regionChartRenderParams.containerId);
+    } else if (_jailStatsRenderParams) {
+      narrowChart = getChartInstance(_jailStatsRenderParams.containerId);
+    }
+    if (!narrowChart || narrowChart.isDisposed()) return;
+    var narrow = narrowChart.getWidth() < 600;
+    if (_lastNarrowLayout === narrow) return;
+    _lastNarrowLayout = narrow;
+    if (_regionChartRenderParams) {
+      renderRegionChart(
+        _regionChartRenderParams.containerId,
+        _regionChartRenderParams.topIPs
+      );
+    }
+    if (_jailStatsRenderParams) {
+      renderJailStats(
+        _jailStatsRenderParams.containerId,
+        _jailStatsRenderParams.data
+      );
+    }
   }
 
   var resizeTimer = null;
@@ -755,8 +809,7 @@
     if (_worldMapRenderParams) {
       renderWorldMap(
         _worldMapRenderParams.containerId,
-        _worldMapRenderParams.topIPs,
-        _worldMapRenderParams.server
+        _worldMapRenderParams.topIPs
       );
     }
     if (_regionChartRenderParams) {
@@ -946,13 +999,13 @@
   var _worldMapRegistering = false;
   var _worldMapQueue = [];
 
-  function registerWorldMapAndRender(containerId, topIPs, server) {
+  function registerWorldMapAndRender(containerId, topIPs) {
     if (_worldMapRegistered) {
-      renderWorldMap(containerId, topIPs, server);
+      renderWorldMap(containerId, topIPs);
       return;
     }
 
-    _worldMapQueue.push({ containerId: containerId, topIPs: topIPs, server: server });
+    _worldMapQueue.push({ containerId: containerId, topIPs: topIPs });
 
     if (_worldMapRegistering) return;
     _worldMapRegistering = true;
@@ -969,7 +1022,7 @@
         _worldMapRegistered = true;
         _worldMapRegistering = false;
         for (var i = 0; i < _worldMapQueue.length; i++) {
-          renderWorldMap(_worldMapQueue[i].containerId, _worldMapQueue[i].topIPs, _worldMapQueue[i].server);
+          renderWorldMap(_worldMapQueue[i].containerId, _worldMapQueue[i].topIPs);
         }
         _worldMapQueue = [];
       })
@@ -1068,44 +1121,20 @@
   }
 
   var _worldMapRenderParams = null;
-  var SERVER_SERIES_NAME = '__f2b_server__';
   var ATTACKER_SERIES_NAME = '__f2b_attackers__';
 
   /**
-   * Resolve the server (arc target) coordinate. CONFIG.serverLat/serverLon take
-   * priority (manual override); otherwise fall back to dashboard.json.server from
-   * f2b-geoip.sh's ip.im lookup. Returns [lon, lat] for ECharts geo, or null.
-   * @param {object|null} server - {lat, lon, city, country, ip} from dashboard.json
-   * @returns {Array<number>|null} [lon, lat] or null
-   */
-  function resolveServerCoord(server) {
-    if (typeof CONFIG !== 'undefined' && CONFIG.serverLat != null && CONFIG.serverLon != null
-        && !isNaN(Number(CONFIG.serverLat)) && !isNaN(Number(CONFIG.serverLon))) {
-      return [Number(CONFIG.serverLon), Number(CONFIG.serverLat)];
-    }
-    if (server && server.lat != null && server.lon != null
-        && !isNaN(Number(server.lat)) && !isNaN(Number(server.lon))) {
-      return [Number(server.lon), Number(server.lat)];
-    }
-    return null;
-  }
-
-  /**
    * Render the world map choropleth showing attack sources by country, augmented with
-   * attack arcs (attacker -> this server) when a server coordinate is available
-   * (from dashboard.json.server, detected by f2b-geoip.sh via ip.im). Absence of a
-   * server coordinate degrades gracefully to an attacker effectScatter layer (#3
-   * fallback). Hard failure to load world.json falls back to renderWorldMapFallback
-   * (country ranking table).
+   * an attacker effectScatter layer (ripple dots) for each attacking IP. Hard failure
+   * to load world.json falls back to renderWorldMapFallback (country ranking table).
    * @param {string} containerId - DOM element ID (e.g., 'chart-world-map')
    * @param {Array} topIPs - Array of top IP objects with country, lat/lon, count, jail, ...
-   * @param {object} [server] - Optional server location {lat, lon, city, country, ip}
    */
-  function renderWorldMap(containerId, topIPs, server) {
-    _worldMapRenderParams = { containerId: containerId, topIPs: topIPs, server: server };
+  function renderWorldMap(containerId, topIPs) {
+    _worldMapRenderParams = { containerId: containerId, topIPs: topIPs };
 
     if (!_worldMapRegistered) {
-      registerWorldMapAndRender(containerId, topIPs, server);
+      registerWorldMapAndRender(containerId, topIPs);
       return;
     }
 
@@ -1144,17 +1173,6 @@
     var accentColor = colors.map || '#db2777';
     var lowColor = dark ? hexToRgba(accentColor, 0.15) : hexToRgba(accentColor, 0.1);
     var highColor = accentColor;
-    var serverColor = colors.server || colors.total || '#38bdf8';
-
-    // --- 2. Server coordinate (CONFIG override takes priority) ---
-    var serverCoord = resolveServerCoord(server);
-    var serverMeta = { city: '', country: '', ip: '' };
-    if (serverCoord) {
-      var usesConfigOverride = (typeof CONFIG !== 'undefined' && CONFIG.serverLat != null && CONFIG.serverLon != null);
-      if (!usesConfigOverride && server) {
-        serverMeta = { city: server.city || '', country: server.country || '', ip: server.ip || '' };
-      }
-    }
 
     // --- 3. Stable jail color mapping (order of first appearance) ---
     var jailIndex = {};
@@ -1193,60 +1211,22 @@
       return Math.log(c + 1) / Math.log(maxCount + 1);
     }
 
-    // --- 5. Arc data (one per attacking IP, only when server known) ---
-    var arcData = [];
-    if (serverCoord) {
-      var curvenessPattern = [0.08, -0.15, 0.22, -0.08, 0.28, -0.22, 0.12, -0.18, 0.25, -0.12];
-      for (var m = 0; m < attackerPoints.length; m++) {
-        var a = attackerPoints[m];
-        var c = jailColorFor(a.jail) || accentColor;
-        arcData.push({
-          name: a.ip,
-          ip: a.ip,
-          count: a.count,
-          jail: a.jail,
-          city: a.city,
-          country: a.country,
-          coords: [[a.lon, a.lat], serverCoord],
-          lineStyle: {
-            color: c,
-            width: 0.75,
-            opacity: 0.35,
-            curveness: curvenessPattern[m % curvenessPattern.length],
-            type: 'solid',
-            cap: 'round'
-          }
-        });
-      }
-    }
-
-    // --- 6. Server pin data (only when server known) ---
-    var serverData = [];
-    if (serverCoord) {
-      serverData.push({
-        name: t('map.server'),
-        value: [serverCoord[0], serverCoord[1], 1]
-      });
-    }
-
-    // --- 7. Attacker scatter (only when NO server — fallback #3) ---
+    // --- 5. Attacker scatter (ripple dots for every attacking IP) ---
     var attackerScatterData = [];
-    if (!serverCoord) {
-      for (var n = 0; n < attackerPoints.length; n++) {
-        var p = attackerPoints[n];
-        var pc = jailColorFor(p.jail) || accentColor;
-        attackerScatterData.push({
-          name: p.ip,
-          ip: p.ip,
-          count: p.count,
-          jail: p.jail,
-          city: p.city,
-          country: p.country,
-          value: [p.lon, p.lat, p.count],
-          symbolSize: 6 + lnScale(p.count) * 18,
-          itemStyle: { color: pc, shadowBlur: 6, shadowColor: pc, opacity: 0.9 }
-        });
-      }
+    for (var n = 0; n < attackerPoints.length; n++) {
+      var p = attackerPoints[n];
+      var pc = jailColorFor(p.jail) || accentColor;
+      attackerScatterData.push({
+        name: p.ip,
+        ip: p.ip,
+        count: p.count,
+        jail: p.jail,
+        city: p.city,
+        country: p.country,
+        value: [p.lon, p.lat, p.count],
+        symbolSize: 6 + lnScale(p.count) * 18,
+        itemStyle: { color: pc, shadowBlur: 6, shadowColor: pc, opacity: 0.9 }
+      });
     }
 
     // Unused legend was historically computed but never wired into the option; left intact for minimal diff.
@@ -1302,66 +1282,19 @@
       }
     ];
 
-    if (serverCoord) {
-      if (arcData.length) {
-        series.push({
-          name: mapSeriesName,
-          type: 'lines',
-          coordinateSystem: 'geo',
-          data: arcData,
-          zlevel: 2,
-          blendMode: 'lighter',
-          effect: {
-            show: !reducedMotion,
-            period: 6,
-            trailLength: 0.4,
-            symbol: 'arrow',
-            symbolSize: 7
-          },
-          lineStyle: { type: 'solid', cap: 'round' }
-        });
-      }
+    if (attackerScatterData.length) {
       series.push({
-        name: SERVER_SERIES_NAME,
+        name: ATTACKER_SERIES_NAME,
         type: 'effectScatter',
         coordinateSystem: 'geo',
-        data: serverData,
-        symbol: 'pin',
-        symbolSize: 30,
+        data: attackerScatterData,
+        symbol: 'circle',
         zlevel: 3,
-        rippleEffect: { period: 3, brushType: 'stroke', scale: 5 },
+        rippleEffect: { period: 4, brushType: 'stroke', scale: 4 },
         showEffectOn: reducedMotion ? 'emphasis' : 'render',
-        label: {
-          show: true,
-          position: 'top',
-          color: dark ? '#e8eaf0' : '#1a1c2b',
-          fontSize: 11,
-          fontWeight: 600,
-          formatter: t('map.server'),
-          offset: [0, -8]
-        },
-        itemStyle: {
-          color: serverColor,
-          shadowBlur: 10,
-          shadowColor: serverColor,
-          opacity: 0.9
-        }
+        label: { show: false },
+        itemStyle: { opacity: 0.85 }
       });
-    } else {
-      if (attackerScatterData.length) {
-        series.push({
-          name: ATTACKER_SERIES_NAME,
-          type: 'effectScatter',
-          coordinateSystem: 'geo',
-          data: attackerScatterData,
-          symbol: 'circle',
-          zlevel: 3,
-          rippleEffect: { period: 4, brushType: 'stroke', scale: 4 },
-          showEffectOn: reducedMotion ? 'emphasis' : 'render',
-          label: { show: false },
-          itemStyle: { opacity: 0.85 }
-        });
-      }
     }
 
     // --- 10. Compose option ---
@@ -1383,21 +1316,6 @@
             html += '<div style="font-size:12px;color:' + (dark ? '#9ca3af' : '#6b7280') + '">' +
               'IPs: ' + d.ipCount + '</div>';
             return html;
-          }
-          if (params.seriesName === SERVER_SERIES_NAME) {
-            var html = '<div style="font-weight:600">' + escapeHtml(t('map.server')) + '</div>';
-            var locText = '';
-            if (serverMeta.city) locText += serverMeta.city;
-            if (serverMeta.country) locText += (locText ? ', ' : '') + serverMeta.country;
-            if (locText) html += '<div style="font-size:12px">' + escapeHtml(locText) + '</div>';
-            if (serverMeta.ip) {
-              html += '<div style="font-size:12px;color:' + (dark ? '#9ca3af' : '#6b7280') + '">' +
-                escapeHtml(serverMeta.ip) + '</div>';
-            }
-            return html;
-          }
-          if (params.seriesType === 'lines') {
-            return fmtAttacker(params.data || {}, t('map.attacksToServer'), '\u2192 ' + t('map.server'));
           }
           if (params.seriesName === ATTACKER_SERIES_NAME) {
             return fmtAttacker(params.data || {}, t('map.attacksFrom'));
@@ -1660,6 +1578,8 @@
     var chart = getChartInstance(containerId);
     if (!chart) return;
 
+    var narrow = chart.getWidth() < 600;
+    _lastNarrowLayout = narrow;
     var colors = getChartColors();
     var dark = isDarkTheme();
 
@@ -1678,16 +1598,15 @@
     }
 
     var countries = Object.keys(countryMap);
-    var pieData = [];
+    var entries = [];
     for (var j = 0; j < countries.length; j++) {
       var c = countries[j];
-      pieData.push({
+      entries.push({
         name: c,
-        value: countryMap[c],
-        itemStyle: { color: getJailColor(j) }
+        value: countryMap[c]
       });
     }
-    pieData.sort(function (a, b) { return b.value - a.value; });
+    var pieData = buildTopNPieData(entries, narrow ? 5 : 8);
 
     // Handle empty data
     if (!pieData.length || totalAttacks === 0) {
@@ -1733,6 +1652,7 @@
         itemHeight: 10,
         itemGap: 20,
         formatter: function (name) {
+          if (narrow) return name;
           for (var i = 0; i < pieData.length; i++) {
             if (pieData[i].name === name) {
               var pct = totalAttacks > 0 ? ((pieData[i].value / totalAttacks) * 100).toFixed(1) : '0.0';
@@ -1773,7 +1693,7 @@
       series: [
         {
           type: 'pie',
-          radius: ['40%', '70%'],
+          radius: narrow ? ['40%', '60%'] : ['40%', '70%'],
           center: ['50%', '45%'],
           avoidLabelOverlap: false,
           label: { show: false },
@@ -1815,11 +1735,13 @@
     var chart = getChartInstance(containerId);
     if (!chart) return;
 
+    var narrow = chart.getWidth() < 600;
+    _lastNarrowLayout = narrow;
     var colors = getChartColors();
     var dark = isDarkTheme();
 
     // Build pie data from jails — dynamic color/label via palette
-    var pieData = [];
+    var entries = [];
     var totalAttacks = 0;
     var jailNames = Object.keys(data.jails);
 
@@ -1828,12 +1750,12 @@
       var jailData = data.jails[name];
       var attacks = jailData.attacks || 0;
       totalAttacks += attacks;
-      pieData.push({
+      entries.push({
         name: getJailLabel(name),
-        value: attacks,
-        itemStyle: { color: getJailColor(i) }
+        value: attacks
       });
     }
+    var pieData = buildTopNPieData(entries, narrow ? 5 : 8);
 
     // Handle empty data
     if (!pieData.length || totalAttacks === 0) {
@@ -1879,6 +1801,7 @@
         itemHeight: 10,
         itemGap: 20,
         formatter: function (name) {
+          if (narrow) return name;
           for (var i = 0; i < pieData.length; i++) {
             if (pieData[i].name === name) {
               var pct = totalAttacks > 0 ? ((pieData[i].value / totalAttacks) * 100).toFixed(1) : '0.0';
@@ -1919,7 +1842,7 @@
       series: [
         {
           type: 'pie',
-          radius: ['40%', '70%'],
+          radius: narrow ? ['40%', '60%'] : ['40%', '70%'],
           center: ['50%', '45%'],
           avoidLabelOverlap: false,
           label: { show: false },

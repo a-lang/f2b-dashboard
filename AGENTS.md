@@ -9,7 +9,7 @@ The repository ships a landing page (`website/index.html`) for project introduct
 ## Architecture
 
 - `bin/f2b-parse.sh` reads `fail2ban.log` (inc. rotated `.1`, `.2`, ...), outputs `dashboard/data/dashboard.json`
-- `bin/f2b-geoip.sh` enriches `dashboard.json` with GeoIP via IP-API (cached in `geo-cache.json`, 45 req/min limit), and detects the host server's public lat/lon via `ip.im/info` (written to `dashboard.json.server`)
+- `bin/f2b-geoip.sh` enriches `dashboard.json` with GeoIP via IP-API (cached in `geo-cache.json`, 45 req/min limit)
 - Script self-locks via `flock`; cron runs both with `&&` to prevent overlap
 - Browser polls `dashboard.json` at `CONFIG.refreshInterval` (default 5 min)
 - Deployed by `git clone` to `/opt/f2b-dashboard`
@@ -25,7 +25,7 @@ The repository ships a landing page (`website/index.html`) for project introduct
 | `dashboard/css/theme.css`  | Dark/light CSS variables (`data-theme` attr on `<html>`) |
 | `dashboard/css/style.css`  | Layout & components                                      |
 | `dashboard/js/app.js`      | App controller, data fetch, state                        |
-| `dashboard/js/charts.js`   | All ECharts rendering (~1960 lines), including world-map attack arcs & server pin |
+| `dashboard/js/charts.js`   | All ECharts rendering (~1830 lines), including world-map attacker dots |
 | `dashboard/js/config.js`   | `CONFIG` object: logPath, refreshInterval, etc.          |
 | `dashboard/js/i18n.js`     | i18n: `data-i18n` attrs → `textContent` (NOT innerHTML)  |
 | `dashboard/js/utils.js`    | Utility functions                                        |
@@ -73,8 +73,26 @@ The repository ships a landing page (`website/index.html`) for project introduct
 - **Validation**: `python3 -m json.tool` for JSON, ShellCheck for `.sh`, HTML via `html.parser`
 - **ECharts**: loaded from CDN (`<script>` tag), colors from CSS custom properties (`--chart-*`)
 - **GeoIP API**: free IP-API tier — 45 req/min, 1.4s delay between requests
-- **Server detection**: `ip.im/info` is used to detect the host server's public location for the world-map arc target
-- **Map styling**: dedicated CSS vars `--chart-arc` and `--chart-server`; i18n keys `map.server` and `map.attacksToServer`
+- **Map styling**: world-map attacker dots are colored per jail; i18n key `map.attacksFrom`
+
+## E2E Acceptance (UI Changes)
+
+Any change to `dashboard/` or `website/` rendering is accepted only after
+browser E2E verification, not just static validation.
+
+- Serve locally over HTTP (`fetch()` fails on `file://`):
+  `python3 -m http.server 8765 --directory dashboard`
+- Drive a real browser with `playwright-cli` (`open`, `goto`, `resize`,
+  `screenshot`, `eval`); screenshots go to `/tmp/opencode/`, never committed
+- Clear browser cache before each verification run (assets have no
+  cache-bust): CDP `Network.clearBrowserCache` + reload
+- Test matrix: desktop (1440) + mobile (375) widths, dark + light themes,
+  en + zh; for charts also resize across layout breakpoints (e.g. 768/600)
+  and extreme data (e.g. 20 distinct countries)
+- Assert chart state programmatically (`eval` on ECharts internals: slice
+  counts, legend rows, geometry), not by screenshots alone
+- Synthetic test data: back up `dashboard/data/dashboard.json` first,
+  restore afterwards
 
 ## Git
 

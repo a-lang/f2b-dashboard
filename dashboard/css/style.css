@@ -1074,6 +1074,11 @@ body {
     height: 280px;
   }
 
+  .section-region-chart .chart-container,
+  .section-jail-stats .chart-container {
+    min-height: 420px;
+  }
+
   .chart-container--map {
     min-height: 300px;
     height: 320px;

@@ -69,7 +69,8 @@
   },
   "common": {
     "timeFiltered": "⏱ Time Range Filtered",
-    "loading": "Loading data..."
+    "loading": "Loading data...",
+    "other": "Other"
   },
   "time": {
     "lastUpdated": "Last updated",
@@ -122,9 +123,7 @@
     "internalPrivate": "Internal/Private",
     "ipv6Unavailable": "IPv6 - Geo unavailable",
     "unknown": "Unknown",
-    "attacksFrom": "attacks from",
-    "server": "Server",
-    "attacksToServer": "attacks to server"
+    "attacksFrom": "attacks from"
   },
   "heatmap": {
     "title": "Attack Heatmap",
