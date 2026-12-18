@@ -14,7 +14,8 @@
     "cta": "View on GitHub",
     "statAttacks": "Attacks blocked",
     "statBans": "Active bans",
-    "statCountries": "Countries"
+    "statCountries": "Countries",
+    "sampleData": "Sample data"
   },
   "highlights": {
     "label": "Why f2b-dashboard",

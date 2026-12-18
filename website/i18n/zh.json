@@ -14,7 +14,8 @@
     "cta": "在 GitHub 上查看",
     "statAttacks": "已封鎖攻擊",
     "statBans": "進行中封鎖",
-    "statCountries": "國家數"
+    "statCountries": "國家數",
+    "sampleData": "範例資料"
   },
   "highlights": {
     "label": "為什麼選擇 f2b-dashboard",

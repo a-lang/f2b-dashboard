@@ -11,23 +11,25 @@
 
 ## 🏗️ 概覽
 
-[Fail2Ban](https://github.com/fail2ban/fail2ban) 即時儀表板將原始 Fail2Ban 日誌轉化為可操作的洞察資訊，無需後端伺服器、Node.js 執行環境或資料庫。架構設計刻意保持簡單：
+儀表板從原始 Fail2Ban 日誌直接產出攻擊來源、時間模式與各服務的封禁狀態。架構刻意保持簡單，只有四個元件：
 
 - **Bash 腳本**負責解析與聚合日誌資料
 - **Cron**排程定期更新資料集
 - **靜態 HTML/JS**在任意現代瀏覽器中渲染儀表板
 - **ECharts**驅動所有視覺化圖表（從 CDN 載入）
 
-這使得儀表板可在任何 Linux 發行版上輕鬆部署，且依賴極少。
+這套組合不依賴特定發行版，部署時只需 Bash 4+ 與少數常用工具。
 
 ## ✨ 功能特色
 
 ### 儀表板區塊
 
+> 術語說明：**Jail** 是 Fail2Ban 中一組受監控的服務規則，例如 `sshd` 與 `nginx` 各為一個 Jail。
+
 1. **統計卡片** — 一目了然的關鍵指標：總攻擊次數、活躍封禁數、不重複 IP 數、活躍 Jail 數
 2. **攻擊時間軸** — 平滑面積圖呈現攻擊頻率隨時間變化，支援依 Jail 別分類
 3. **攻擊趨勢** — 堆疊長條圖搭配 7 日移動平均線
-4. **世界地圖** — 分級設色地圖 + IP 層級攻擊圓點（漣漪動畫），視覺化 Top 20 攻擊 IP 的來源位置
+4. **世界地圖** — 依攻擊量為各國上色的世界地圖，並以漣漪動畫圓點標示 Top 20 攻擊 IP 的位置
 5. **攻擊 IP 排行** — 排名表格，含地理位置、Jail 歸屬及封禁狀態
 6. **Jail 統計** — 圓餅圖呈現各 Jail 攻擊佔比
 7. **攻擊熱力圖** — 小時 × 星期矩陣，揭示攻擊時間模式
@@ -39,9 +41,8 @@
 - **雙語介面** — 英文與繁體中文，涵蓋所有標籤、提示及訊息
 - **深色/淺色主題** — 一鍵切換，狀態持久保存於 `localStorage`
 - **可設定自動刷新** — 提供 1 分鐘、5 分鐘、10 分鐘或關閉等選項
-- **時間範圍選擇器** — 篩選攻擊時間線與攻擊趨勢：最近 24 小時、最近 7 天、或全部時間
+- **時間範圍選擇器** — 篩選攻擊時間線與攻擊趨勢：最近 24 小時、最近 7 天、或全部時間；其他區塊（含各 Jail 報告）不受影響，一律顯示全部時間
 - **行動裝置響應式設計** — 手機單欄佈局，平板與桌面多欄格線佈局
-- **穩健錯誤處理** — 當資料缺失、損毀或仍在載入時，提供從容的退回狀態
 
 ### 畫面截圖
 
@@ -57,13 +58,13 @@
 
 ## 📋 系統需求
 
-- Bash 4+
+- Bash 4+（腳本使用 `mapfile`，Bash 4.0 起支援）
 - `curl`
 - `awk`（gawk 或 mawk）
 - `jq`
 - 網頁伺服器以提供靜態檔案（nginx、apache2、Caddy 或 `python3 -m http.server`）
 
-支援的發行版：Debian/Ubuntu、CentOS/RHEL、Alpine、Arch。
+提供套件安裝指令的發行版：Debian/Ubuntu、CentOS/RHEL、Alpine、Arch。其他具備 Bash 4+ 的 Linux 發行版亦可執行。
 
 ## 🚀 安裝
 
@@ -80,7 +81,9 @@ chmod +x bin/f2b-parse.sh bin/f2b-geoip.sh
 (crontab -l 2>/dev/null; echo "*/5 * * * * /opt/f2b-dashboard/bin/f2b-parse.sh /var/log/fail2ban.log /opt/f2b-dashboard/dashboard/data && /opt/f2b-dashboard/bin/f2b-geoip.sh /opt/f2b-dashboard/dashboard/data/dashboard.json /opt/f2b-dashboard/dashboard/data/geo-cache.json") | crontab -
 ```
 
-安裝完成後，以任意網頁伺服器提供`/opt/f2b-dashboard/dashboard/`目錄，並在瀏覽器中開啟儀表板。
+兩支腳本以 `&&` 串接：`f2b-geoip.sh` 只在解析成功後執行，兩者不會重疊。
+
+安裝完成後，依「檢視儀表板」一節提供靜態檔案服務即可。
 
 ### 🔄 更新
 
@@ -89,7 +92,7 @@ cd /opt/f2b-dashboard
 sudo git pull
 ```
 
-若需更新 cron 排程，重新執行安裝步驟中的 cron 安裝命令即可。更新後在瀏覽器中以 `Ctrl+F5`（或 `Shift+Reload`）強制重新整理以清除快取，即可看到新功能。
+若需調整 cron 排程，以 `crontab -e` 手動修改即可；請勿重新執行安裝命令，以免產生重複的排程項目。更新後在瀏覽器中以 `Ctrl+F5`（或 `Shift+Reload`）強制重新整理以清除快取，即可看到新功能。
 
 ## 📖 使用方式
 
@@ -114,7 +117,7 @@ bin/f2b-parse.sh /var/log/fail2ban.log     # 自訂日誌路徑
 bin/f2b-parse.sh /var/log/fail2ban.log ./data  # 自訂路徑與輸出目錄
 ```
 
-讀取 Fail2Ban 日誌檔（含輪替日誌`.1`、`.2`等）並輸出`dashboard.json`。處理所有事件類型：Found、Ban、Unban、Restore Ban、Ignore、already banned 及 DNS Lookup 事件。跳過`.gz`壓縮日誌。
+讀取 Fail2Ban 日誌檔（含輪替日誌`.1`、`.2`等）並輸出`dashboard.json`。處理所有事件類型：Found、Ban、Unban、Restore Ban（Fail2Ban 重新啟動後恢復的封禁）、Ignore、already banned 及 DNS Lookup 事件。跳過`.gz`壓縮日誌。
 
 ### GeoIP 查詢
 
@@ -138,17 +141,11 @@ bin/f2b-geoip.sh --dry-run                 # 預覽模式，不發送 API
 bin/f2b-geoip.sh /path/to/dashboard.json   # 自訂路徑
 ```
 
-透過 [IP-API](http://ip-api.com) 查詢不重複公網 IP 的地理定位資料並寫入 `dashboard.json`。維護本機`geo-cache.json`以避免重複 API 請求。遵守免費方案每分鐘 45 次請求的限制。私有 IP 與 IPv6 地址會跳過並適當標記。
+透過 [IP-API](http://ip-api.com) 查詢不重複公網 IP 的地理定位資料並寫入 `dashboard.json`。維護本機`geo-cache.json`以避免重複 API 請求。遵守免費方案每分鐘 45 次請求的限制（[IP-API 官方文件](https://ip-api.com/docs/api:json)）。私有 IP 與 IPv6 地址會跳過並適當標記。
 
 ### Cron 排程設定
 
-預設情況下，cron 排程每 5 分鐘執行一次：
-
-```
-*/5 * * * * /opt/f2b-dashboard/bin/f2b-parse.sh /var/log/fail2ban.log /opt/f2b-dashboard/dashboard/data && /opt/f2b-dashboard/bin/f2b-geoip.sh /opt/f2b-dashboard/dashboard/data/dashboard.json /opt/f2b-dashboard/dashboard/data/geo-cache.json
-```
-
-若要調整間隔，手動修改 crontab 中的 `*/5` 部分即可。
+完整排程命令見「初始設定」一節。若要調整執行間隔，以 `crontab -e` 修改其中的 `*/5` 部分即可。
 
 ### 檢視儀表板
 
@@ -165,16 +162,14 @@ python3 -m http.server 8080 --directory /opt/f2b-dashboard/dashboard
 
 ## ⚙️ 設定
 
-編輯專案根目錄的`dashboard/js/config.js`以自訂設定：
+各項設定的實際位置如下：
 
-| 欄位 | 預設值 | 說明 |
+| 設定 | 位置 | 說明 |
 |---|---|---|
-| `logPath` | `/var/log/fail2ban.log` | 活躍 Fail2Ban 日誌檔路徑 |
-| `refreshInterval` | `300000` | 前端輪詢間隔（毫秒，預設 5 分鐘） |
-| `dataPath` | `data/` | `dashboard/`內資料目錄的相對路徑 |
-| `maxRotatedFiles` | `10` | 最多處理的輪替日誌檔數量（`.1`、`.2`等） |
-| `geoApiUrl` | `http://ip-api.com/json/` | GeoIP API 基礎 URL |
-| `geoApiDelay` | `1.4` | API 請求間隔秒數（免費方案每分鐘 45 次） |
+| 資料路徑 | `dashboard/js/config.js` 的 `dataPath` | `dashboard/`內資料目錄的相對路徑（唯一由前端讀取的設定） |
+| 自動刷新間隔 | 儀表板介面的下拉選單 | 1 分鐘、5 分鐘、10 分鐘或關閉 |
+| 日誌路徑與輸出目錄 | cron 排程的命令列參數 | 見「使用方式」各腳本說明 |
+| GeoIP API 端點與間隔 | `bin/f2b-geoip.sh` 開頭的 `GEO_API_URL` 與 `GEO_API_DELAY` | API 基礎 URL 與每次請求的等待秒數（對應免費方案限額） |
 
 ## 📁 檔案結構
 
@@ -218,14 +213,14 @@ python3 -m http.server 8080 --directory /opt/f2b-dashboard/dashboard
 ## 🔗 架構
 
 ```
-fail2ban.log ──┐
-fail2ban.log.1─┼──► f2b-parse.sh ──► dashboard.json ──┐
-fail2ban.log.2─┘                                      ├──► 瀏覽器
-                                                      │
-                    f2b-geoip.sh ◄── IP-API (HTTP) ───┘
-                           │
-                           ▼
-                     geo-cache.json
+fail2ban.log（含 .1、.2 等輪替檔）
+        │
+        ▼
+  f2b-parse.sh ───► dashboard.json ◄──── f2b-geoip.sh ───► IP-API (HTTP)
+                        │                    │
+                        │                    └──► geo-cache.json
+                        ▼
+                  瀏覽器定時輪詢
 ```
 
 1. **f2b-parse.sh** 讀取`fail2ban.log`及輪替檔案，聚合事件後以原子性寫入（先寫暫存檔再改名）寫入`dashboard.json`。
@@ -269,7 +264,7 @@ Cron 排程以安裝使用者的身份執行。請確認該使用者對`/var/log
 <summary>IP-API 速率限制</summary>
 <br>
 
-免費方案每分鐘允許 45 次請求。腳本在每次請求間強制等待 1.4 秒。若看到「未知」地理位置，請稍候數分鐘讓 cron 排程追上進度。已快取的 IP 不會重複查詢。
+若看到「未知」地理位置，請稍候數分鐘，等待 cron 排程完成剩餘的 API 查詢；已快取的 IP 不會重複查詢（限額說明見「GeoIP 查詢」一節）。
 
 </details>
 
@@ -279,7 +274,7 @@ Cron 排程以安裝使用者的身份執行。請確認該使用者對`/var/log
 
 若儀表板載入但顯示「--」或「載入資料中...」，請檢查：
 
-- Fail2Ban 確實正在記錄至`dashboard/js/config.js`中設定的路徑
+- Fail2Ban 確實正在記錄至 cron 排程命令列中指定的日誌路徑
 - Cron 排程正在運行（`crontab -l`）
 - `dashboard/data/dashboard.json`存在且為有效 JSON（`jq . dashboard/data/dashboard.json`）
 - 至少手動執行過一次解析：
@@ -294,7 +289,7 @@ Cron 排程以安裝使用者的身份執行。請確認該使用者對`/var/log
 
 ```bash
 # 移除 cron 排程
-crontab -l 2>/dev/null | grep -v "f2b-parse.sh" | grep -v "f2b-geoip.sh" | grep -v "^# f2b-dashboard" | crontab -
+crontab -l 2>/dev/null | grep -v "f2b-parse.sh" | grep -v "f2b-geoip.sh" | crontab -
 
 # 清理鎖定檔
 rm -f /tmp/f2b-parse.lock
@@ -322,4 +317,4 @@ MIT
 
 ---
 
-**⭐ 覺得這個專案有幫助嗎？請給個 Star 支持一下！**
+**⭐ 若本專案對你有幫助，歡迎在 GitHub 給一顆 Star。**

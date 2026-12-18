@@ -613,6 +613,14 @@ button:focus-visible {
   transition: background-color var(--transition);
 }
 
+.hero__stats-note {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  opacity: 0.75;
+  text-align: center;
+  margin: -28px auto 28px;
+}
+
 /* ============================================================
    Section 2: Highlights
    ============================================================ */

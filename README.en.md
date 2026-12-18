@@ -11,23 +11,25 @@ Lightweight, zero-backend [Fail2Ban](https://github.com/fail2ban/fail2ban) attac
 
 ## 🏗️ Overview
 
-[Fail2Ban](https://github.com/fail2ban/fail2ban) Live Dashboard turns raw Fail2Ban logs into actionable insights — no backend server, Node.js runtime, or database required. The architecture is intentionally simple:
+The Live Dashboard surfaces attack sources, timing patterns, and per-service ban status directly from raw Fail2Ban logs. The architecture is intentionally simple, with just four components:
 
 - **Bash scripts** parse and aggregate log data
 - **Cron** schedules periodic data updates
 - **Static HTML/JS** renders the dashboard in any modern browser
 - **ECharts** powers all visualizations (loaded from CDN)
 
-This makes deployment trivial on any Linux distribution with minimal dependencies.
+Deployment does not depend on a specific distribution: Bash 4+ and a few common tools are all it takes.
 
 ## ✨ Features
 
 ### Dashboard Panels
 
+> Terminology: a **Jail** is a set of monitored service rules in Fail2Ban — for example, `sshd` and `nginx` are each one Jail.
+
 1. **Stat Cards** — Key metrics at a glance: total attacks, active bans, unique IPs, active Jails
 2. **Attack Timeline** — Smooth area chart showing attack frequency over time, filterable by Jail
 3. **Attack Trends** — Stacked bar chart with a 7-day moving average
-4. **World Map** — Choropleth map with IP-level attacker dots (ripple animation) visualizing the source locations of the Top 20 attacking IPs
+4. **World Map** — World map shaded by attack volume per country, with ripple-animated dots marking the locations of the Top 20 attacking IPs
 5. **Top Attacking IPs** — Ranked table with geolocation, Jail assignment, and ban status
 6. **Jail Statistics** — Donut chart showing attack share per Jail
 7. **Attack Heatmap** — Hour × weekday matrix revealing attack time patterns
@@ -39,9 +41,8 @@ This makes deployment trivial on any Linux distribution with minimal dependencie
 - **Bilingual UI** — English and Traditional Chinese for all labels, hints, and messages
 - **Dark/Light Theme** — One-click toggle, persisted in `localStorage`
 - **Configurable Auto-Refresh** — 1 min, 5 min, 10 min, or off
-- **Time Range Selector** — Filters Attack Timeline and Attack Trends: last 24h, last 7d, or all time
+- **Time Range Selector** — Filters Attack Timeline and Attack Trends: last 24h, last 7d, or all time; other panels (including the Per-Jail Report) are unaffected and always show all time
 - **Mobile Responsive** — Single-column on phones, multi-column grid on tablets and desktops
-- **Graceful Error Handling** — Fallback states for missing, corrupt, or loading data
 
 ### Screenshots
 
@@ -57,13 +58,13 @@ This makes deployment trivial on any Linux distribution with minimal dependencie
 
 ## 📋 Requirements
 
-- Bash 4+
+- Bash 4+ (the scripts use `mapfile`, available since Bash 4.0)
 - `curl`
 - `awk` (gawk or mawk)
 - `jq`
 - Web server to serve static files (nginx, apache2, Caddy, or `python3 -m http.server`)
 
-Supported distributions: Debian/Ubuntu, CentOS/RHEL, Alpine, Arch.
+Install commands are provided for Debian/Ubuntu, CentOS/RHEL, Alpine, and Arch. Other Linux distributions with Bash 4+ should also work.
 
 ## 🚀 Installation
 
@@ -80,7 +81,9 @@ chmod +x bin/f2b-parse.sh bin/f2b-geoip.sh
 (crontab -l 2>/dev/null; echo "*/5 * * * * /opt/f2b-dashboard/bin/f2b-parse.sh /var/log/fail2ban.log /opt/f2b-dashboard/dashboard/data && /opt/f2b-dashboard/bin/f2b-geoip.sh /opt/f2b-dashboard/dashboard/data/dashboard.json /opt/f2b-dashboard/dashboard/data/geo-cache.json") | crontab -
 ```
 
-After installation, serve the `/opt/f2b-dashboard/dashboard/` directory with any web server and open the dashboard in a browser.
+The two scripts are chained with `&&`: `f2b-geoip.sh` runs only after a successful parse, so the two never overlap.
+
+After installation, serve the dashboard as described in [Viewing the Dashboard](#viewing-the-dashboard).
 
 ### 🔄 Update
 
@@ -89,7 +92,7 @@ cd /opt/f2b-dashboard
 sudo git pull
 ```
 
-If the cron schedule has changed, re-run the cron installation command from the Installation section. After updating, press `Ctrl+F5` (or `Shift+Reload`) in the browser to force-refresh the cache and see the new features.
+To change the cron schedule, edit the crontab with `crontab -e`; do not re-run the installation command, which would append a duplicate cron entry. After updating, press `Ctrl+F5` (or `Shift+Reload`) in the browser to force-refresh the cache and see the new features.
 
 ## 📖 Usage
 
@@ -114,7 +117,7 @@ bin/f2b-parse.sh /var/log/fail2ban.log     # Custom log path
 bin/f2b-parse.sh /var/log/fail2ban.log ./data  # Custom path and output dir
 ```
 
-Reads Fail2Ban log files (including rotated logs `.1`, `.2`, etc.) and outputs `dashboard.json`. Handles all event types: Found, Ban, Unban, Restore Ban, Ignore, already banned, and DNS Lookup events. Skips `.gz` compressed logs.
+Reads Fail2Ban log files (including rotated logs `.1`, `.2`, etc.) and outputs `dashboard.json`. Handles all event types: Found, Ban, Unban, Restore Ban (bans restored after a Fail2Ban restart), Ignore, already banned, and DNS Lookup events. Skips `.gz` compressed logs.
 
 ### GeoIP Lookup
 
@@ -138,17 +141,11 @@ bin/f2b-geoip.sh --dry-run                 # Preview mode, no API calls
 bin/f2b-geoip.sh /path/to/dashboard.json   # Custom path
 ```
 
-Queries [IP-API](http://ip-api.com) for geolocation data on unique public IPs and writes it into `dashboard.json`. Maintains a local `geo-cache.json` to avoid redundant API requests. Respects the free tier limit of 45 requests per minute. Private IPs and IPv6 addresses are skipped and marked appropriately.
+Queries [IP-API](http://ip-api.com) for geolocation data on unique public IPs and writes it into `dashboard.json`. Maintains a local `geo-cache.json` to avoid redundant API requests. Respects the free tier limit of 45 requests per minute ([IP-API docs](https://ip-api.com/docs/api:json)). Private IPs and IPv6 addresses are skipped and marked appropriately.
 
 ### Cron Schedule
 
-By default, the cron job runs every 5 minutes:
-
-```
-*/5 * * * * /opt/f2b-dashboard/bin/f2b-parse.sh /var/log/fail2ban.log /opt/f2b-dashboard/dashboard/data && /opt/f2b-dashboard/bin/f2b-geoip.sh /opt/f2b-dashboard/dashboard/data/dashboard.json /opt/f2b-dashboard/dashboard/data/geo-cache.json
-```
-
-To change the interval, edit `*/5` in the crontab entry.
+The full cron command is listed under Initial Setup. To change the interval, edit the `*/5` part with `crontab -e`.
 
 ### Viewing the Dashboard
 
@@ -165,16 +162,14 @@ python3 -m http.server 8080 --directory /opt/f2b-dashboard/dashboard
 
 ## ⚙️ Configuration
 
-Edit `dashboard/js/config.js` in the project root to customize settings:
+Where each setting actually lives:
 
-| Field | Default | Description |
-|-------|---------|-------------|
-| `logPath` | `/var/log/fail2ban.log` | Active Fail2Ban log file path |
-| `refreshInterval` | `300000` | Frontend poll interval (ms, default 5 min) |
-| `dataPath` | `data/` | Relative path to data directory within `dashboard/` |
-| `maxRotatedFiles` | `10` | Maximum rotated logs to process (`.1`, `.2`, etc.) |
-| `geoApiUrl` | `http://ip-api.com/json/` | GeoIP API base URL |
-| `geoApiDelay` | `1.4` | Seconds between API requests (free tier: 45/min) |
+| Setting | Location | Description |
+|---|---|---|
+| Data path | `dataPath` in `dashboard/js/config.js` | Relative path to the data directory within `dashboard/` (the only setting read by the frontend) |
+| Auto-refresh interval | Dropdown selector in the dashboard UI | 1 min, 5 min, 10 min, or off |
+| Log path & output dir | Command-line arguments of the cron entry | See the script usage above |
+| GeoIP API endpoint & delay | `GEO_API_URL` and `GEO_API_DELAY` at the top of `bin/f2b-geoip.sh` | API base URL and seconds to wait between requests (matches the free tier limit) |
 
 ## 📁 File Structure
 
@@ -218,14 +213,14 @@ Edit `dashboard/js/config.js` in the project root to customize settings:
 ## 🔗 Architecture
 
 ```
-fail2ban.log ──┐
-fail2ban.log.1─┼──► f2b-parse.sh ──► dashboard.json ──┐
-fail2ban.log.2─┘                                      ├──► Browser
-                                                      │
-                    f2b-geoip.sh ◄── IP-API (HTTP) ──┘
-                           │
-                           ▼
-                     geo-cache.json
+fail2ban.log (incl. rotated .1, .2, ...)
+        │
+        ▼
+  f2b-parse.sh ───► dashboard.json ◄──── f2b-geoip.sh ───► IP-API (HTTP)
+                        │                    │
+                        │                    └──► geo-cache.json
+                        ▼
+                  Browser polls
 ```
 
 1. **f2b-parse.sh** reads `fail2ban.log` and rotated files, aggregates events, and writes `dashboard.json` atomically (write to temp file, then rename).
@@ -269,7 +264,7 @@ If you see CORS errors in the browser console, make sure your web server allows 
 <summary>IP-API Rate Limiting</summary>
 <br>
 
-The free tier allows 45 requests per minute. The script enforces a 1.4-second delay between requests. If you see "Unknown" geolocations, wait a few minutes for the cron schedule to catch up. Cached IPs are not re-queried.
+If you see "Unknown" geolocations, wait a few minutes for the cron schedule to finish the remaining API queries; cached IPs are never re-queried (see GeoIP Lookup for the rate-limit details).
 
 </details>
 
@@ -279,7 +274,7 @@ The free tier allows 45 requests per minute. The script enforces a 1.4-second de
 
 If the dashboard loads but shows "--" or "Loading data...", check:
 
-- Fail2Ban is actually logging to the path set in `dashboard/js/config.js`
+- Fail2Ban is actually logging to the log path given in the cron command line
 - The cron job is running (`crontab -l`)
 - `dashboard/data/dashboard.json` exists and is valid JSON (`jq . dashboard/data/dashboard.json`)
 - At least one manual parse has been run:
@@ -294,7 +289,7 @@ If the dashboard loads but shows "--" or "Loading data...", check:
 
 ```bash
 # Remove cron job
-crontab -l 2>/dev/null | grep -v "f2b-parse.sh" | grep -v "f2b-geoip.sh" | grep -v "^# f2b-dashboard" | crontab -
+crontab -l 2>/dev/null | grep -v "f2b-parse.sh" | grep -v "f2b-geoip.sh" | crontab -
 
 # Clean up lock file
 rm -f /tmp/f2b-parse.lock
@@ -322,4 +317,4 @@ This project is built upon the excellent work of:
 
 ---
 
-**⭐ Find this project helpful? Give it a star to show your support!**
+**⭐ If you find this project helpful, please give it a star on GitHub.**
