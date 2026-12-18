@@ -75,6 +75,25 @@ The repository ships a landing page (`website/index.html`) for project introduct
 - **GeoIP API**: free IP-API tier — 45 req/min, 1.4s delay between requests
 - **Map styling**: world-map attacker dots are colored per jail; i18n key `map.attacksFrom`
 
+## E2E Acceptance (UI Changes)
+
+Any change to `dashboard/` or `website/` rendering is accepted only after
+browser E2E verification, not just static validation.
+
+- Serve locally over HTTP (`fetch()` fails on `file://`):
+  `python3 -m http.server 8765 --directory dashboard`
+- Drive a real browser with `playwright-cli` (`open`, `goto`, `resize`,
+  `screenshot`, `eval`); screenshots go to `/tmp/opencode/`, never committed
+- Clear browser cache before each verification run (assets have no
+  cache-bust): CDP `Network.clearBrowserCache` + reload
+- Test matrix: desktop (1440) + mobile (375) widths, dark + light themes,
+  en + zh; for charts also resize across layout breakpoints (e.g. 768/600)
+  and extreme data (e.g. 20 distinct countries)
+- Assert chart state programmatically (`eval` on ECharts internals: slice
+  counts, legend rows, geometry), not by screenshots alone
+- Synthetic test data: back up `dashboard/data/dashboard.json` first,
+  restore afterwards
+
 ## Git
 
 - `logs/` dir (sample logs) excluded via `.gitignore`
