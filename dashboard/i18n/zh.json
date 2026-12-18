@@ -69,7 +69,8 @@
   },
   "common": {
     "timeFiltered": "⏱ 依時間範圍篩選",
-    "loading": "載入資料中..."
+    "loading": "載入資料中...",
+    "other": "其他"
   },
   "time": {
     "lastUpdated": "最後更新",

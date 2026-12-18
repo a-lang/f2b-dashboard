@@ -79,6 +79,37 @@
   }
 
   /**
+   * Build pie data for the top N entries, merging the rest into an "Other" slice.
+   * @param {object[]} entries - Array of {name, value} entries with positive values
+   * @param {number} topN - Number of slices to keep before merging the remainder
+   * @returns {object[]} Pie data array for ECharts
+   */
+  function buildTopNPieData(entries, topN) {
+    var sorted = entries.slice().sort(function (a, b) { return b.value - a.value; });
+    var pieData = [];
+    var otherValue = 0;
+    for (var i = 0; i < sorted.length; i++) {
+      if (i < topN) {
+        pieData.push({
+          name: sorted[i].name,
+          value: sorted[i].value,
+          itemStyle: { color: getJailColor(i) }
+        });
+      } else {
+        otherValue += sorted[i].value;
+      }
+    }
+    if (sorted.length > topN) {
+      pieData.push({
+        name: t('common.other'),
+        value: otherValue,
+        itemStyle: { color: getCSSVar('--text-muted') }
+      });
+    }
+    return pieData;
+  }
+
+  /**
    * Create a vertical linear gradient for ECharts area fill.
    * @param {string} hexColor - Hex color for the gradient
    * @returns {object} ECharts LinearGradient object
@@ -711,12 +742,37 @@
   /**
    * Resize all chart instances on window resize.
    */
+  var _lastNarrowLayout = null;
+
   function handleResize() {
     Object.keys(chartInstances).forEach(function (id) {
       if (chartInstances[id] && !chartInstances[id].isDisposed()) {
         chartInstances[id].resize();
       }
     });
+
+    var narrowChart = null;
+    if (_regionChartRenderParams) {
+      narrowChart = getChartInstance(_regionChartRenderParams.containerId);
+    } else if (_jailStatsRenderParams) {
+      narrowChart = getChartInstance(_jailStatsRenderParams.containerId);
+    }
+    if (!narrowChart || narrowChart.isDisposed()) return;
+    var narrow = narrowChart.getWidth() < 600;
+    if (_lastNarrowLayout === narrow) return;
+    _lastNarrowLayout = narrow;
+    if (_regionChartRenderParams) {
+      renderRegionChart(
+        _regionChartRenderParams.containerId,
+        _regionChartRenderParams.topIPs
+      );
+    }
+    if (_jailStatsRenderParams) {
+      renderJailStats(
+        _jailStatsRenderParams.containerId,
+        _jailStatsRenderParams.data
+      );
+    }
   }
 
   var resizeTimer = null;
@@ -1522,6 +1578,8 @@
     var chart = getChartInstance(containerId);
     if (!chart) return;
 
+    var narrow = chart.getWidth() < 600;
+    _lastNarrowLayout = narrow;
     var colors = getChartColors();
     var dark = isDarkTheme();
 
@@ -1540,16 +1598,15 @@
     }
 
     var countries = Object.keys(countryMap);
-    var pieData = [];
+    var entries = [];
     for (var j = 0; j < countries.length; j++) {
       var c = countries[j];
-      pieData.push({
+      entries.push({
         name: c,
-        value: countryMap[c],
-        itemStyle: { color: getJailColor(j) }
+        value: countryMap[c]
       });
     }
-    pieData.sort(function (a, b) { return b.value - a.value; });
+    var pieData = buildTopNPieData(entries, narrow ? 5 : 8);
 
     // Handle empty data
     if (!pieData.length || totalAttacks === 0) {
@@ -1595,6 +1652,7 @@
         itemHeight: 10,
         itemGap: 20,
         formatter: function (name) {
+          if (narrow) return name;
           for (var i = 0; i < pieData.length; i++) {
             if (pieData[i].name === name) {
               var pct = totalAttacks > 0 ? ((pieData[i].value / totalAttacks) * 100).toFixed(1) : '0.0';
@@ -1635,7 +1693,7 @@
       series: [
         {
           type: 'pie',
-          radius: ['40%', '70%'],
+          radius: narrow ? ['40%', '60%'] : ['40%', '70%'],
           center: ['50%', '45%'],
           avoidLabelOverlap: false,
           label: { show: false },
@@ -1677,11 +1735,13 @@
     var chart = getChartInstance(containerId);
     if (!chart) return;
 
+    var narrow = chart.getWidth() < 600;
+    _lastNarrowLayout = narrow;
     var colors = getChartColors();
     var dark = isDarkTheme();
 
     // Build pie data from jails — dynamic color/label via palette
-    var pieData = [];
+    var entries = [];
     var totalAttacks = 0;
     var jailNames = Object.keys(data.jails);
 
@@ -1690,12 +1750,12 @@
       var jailData = data.jails[name];
       var attacks = jailData.attacks || 0;
       totalAttacks += attacks;
-      pieData.push({
+      entries.push({
         name: getJailLabel(name),
-        value: attacks,
-        itemStyle: { color: getJailColor(i) }
+        value: attacks
       });
     }
+    var pieData = buildTopNPieData(entries, narrow ? 5 : 8);
 
     // Handle empty data
     if (!pieData.length || totalAttacks === 0) {
@@ -1741,6 +1801,7 @@
         itemHeight: 10,
         itemGap: 20,
         formatter: function (name) {
+          if (narrow) return name;
           for (var i = 0; i < pieData.length; i++) {
             if (pieData[i].name === name) {
               var pct = totalAttacks > 0 ? ((pieData[i].value / totalAttacks) * 100).toFixed(1) : '0.0';
@@ -1781,7 +1842,7 @@
       series: [
         {
           type: 'pie',
-          radius: ['40%', '70%'],
+          radius: narrow ? ['40%', '60%'] : ['40%', '70%'],
           center: ['50%', '45%'],
           avoidLabelOverlap: false,
           label: { show: false },

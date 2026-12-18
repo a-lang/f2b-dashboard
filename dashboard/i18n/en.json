@@ -69,7 +69,8 @@
   },
   "common": {
     "timeFiltered": "⏱ Time Range Filtered",
-    "loading": "Loading data..."
+    "loading": "Loading data...",
+    "other": "Other"
   },
   "time": {
     "lastUpdated": "Last updated",
