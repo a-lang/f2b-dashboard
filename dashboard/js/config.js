@@ -1,9 +1,8 @@
 // Fail2Ban Dashboard Configuration
+// Other settings live elsewhere:
+//   - Auto-refresh interval: dropdown in the dashboard UI (index.html)
+//   - Log path & output dir: cron command-line arguments (see README)
+//   - GeoIP endpoint & delay: GEO_API_URL / GEO_API_DELAY in bin/f2b-geoip.sh
 const CONFIG = {
-    logPath: '/var/log/fail2ban.log',
-    refreshInterval: 300000,  // 5 minutes in milliseconds
-    dataPath: 'data/',
-    maxRotatedFiles: 10,
-    geoApiUrl: 'http://ip-api.com/json/',
-    geoApiDelay: 1.4  // seconds between API requests (45 req/min limit)
+    dataPath: 'data/'  // Relative path to the data directory within dashboard/
 };

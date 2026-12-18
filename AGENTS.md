@@ -11,7 +11,7 @@ The repository ships a landing page (`website/index.html`) for project introduct
 - `bin/f2b-parse.sh` reads `fail2ban.log` (inc. rotated `.1`, `.2`, ...), outputs `dashboard/data/dashboard.json`
 - `bin/f2b-geoip.sh` enriches `dashboard.json` with GeoIP via IP-API (cached in `geo-cache.json`, 45 req/min limit)
 - Script self-locks via `flock`; cron runs both with `&&` to prevent overlap
-- Browser polls `dashboard.json` at `CONFIG.refreshInterval` (default 5 min)
+- Browser polls `dashboard.json` at the interval chosen in the UI refresh dropdown (default 5 min)
 - Deployed by `git clone` to `/opt/f2b-dashboard`
 - `website/index.html` serves as the landing page; `dashboard/index.html` is the actual dashboard
 
@@ -26,7 +26,7 @@ The repository ships a landing page (`website/index.html`) for project introduct
 | `dashboard/css/style.css`  | Layout & components                                      |
 | `dashboard/js/app.js`      | App controller, data fetch, state                        |
 | `dashboard/js/charts.js`   | All ECharts rendering (~1830 lines), including world-map attacker dots |
-| `dashboard/js/config.js`   | `CONFIG` object: logPath, refreshInterval, etc.          |
+| `dashboard/js/config.js`   | `CONFIG` object: `dataPath` (the only setting read by the frontend) |
 | `dashboard/js/i18n.js`     | i18n: `data-i18n` attrs → `textContent` (NOT innerHTML)  |
 | `dashboard/js/utils.js`    | Utility functions                                        |
 | `dashboard/data/world.json`| 988KB GeoJSON for ECharts world map                      |
