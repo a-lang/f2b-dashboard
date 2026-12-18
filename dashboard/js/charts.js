@@ -19,6 +19,21 @@
     return getComputedStyle(document.documentElement).getPropertyValue(prop).trim();
   }
 
+  /** ECharts text font stack — matches dashboard JBM body font */
+  var CHART_FONT = "'JetBrains Mono', 'Cascadia Code', monospace";
+
+  /**
+   * Build an ECharts text style object. Font weight is restricted to 400/600.
+   */
+  function chartText(color, size, weight) {
+    return {
+      color: color,
+      fontSize: size,
+      fontFamily: CHART_FONT,
+      fontWeight: weight || 400
+    };
+  }
+
   /**
    * Collect all chart-related colors from CSS custom properties.
    * Called at render time so theme changes are reflected.
@@ -29,6 +44,7 @@
       sshd: getCSSVar('--chart-sshd'),
       asterisk: getCSSVar('--chart-asterisk'),
       total: getCSSVar('--chart-total'),
+      average: getCSSVar('--chart-average'),
       map: getCSSVar('--chart-map'),
       grid: getCSSVar('--chart-grid'),
       text: getCSSVar('--chart-text'),
@@ -46,10 +62,12 @@
    */
   function getTooltipStyle(colors, dark) {
     return {
-      backgroundColor: dark ? 'rgba(15,17,23,0.92)' : 'rgba(255,255,255,0.96)',
-      borderColor: dark ? colors.grid : '#d4d7e0',
+      backgroundColor: dark ? '#12121E' : '#FBFCFE',
+      borderColor: colors.border,
       borderWidth: 1,
-      textStyle: { color: dark ? '#e8eaf0' : '#1a1c2b', fontSize: 13 }
+      borderRadius: 0,
+      extraCssText: 'border-radius:0;box-shadow:none;',
+      textStyle: chartText(dark ? '#C6CBE0' : '#1A1C2B', 12, 400)
     };
   }
 
@@ -62,6 +80,47 @@
   function getJailColor(index) {
     var n = ((index % 8) + 8) % 8 + 1;  // 1-based, 1-8 cycling
     return getCSSVar('--chart-jail-' + n);
+  }
+
+  /** Built-in jails with dedicated CSS aliases (--chart-sshd → jail-1, --chart-asterisk → jail-2) */
+  var CANONICAL_JAIL_ORDER = ['sshd', 'asterisk'];
+
+  /**
+   * Build the canonical jail ordering so every chart maps the same jail to the
+   * same palette slot regardless of backend object key order or sort order.
+   * @returns {string[]} Ordered jail names
+   */
+  function getCanonicalJailNames() {
+    var seed = [];
+    if (window._dashboardData) {
+      var meta = window._dashboardData.meta;
+      if (meta && meta.jailNames) seed = seed.concat(meta.jailNames);
+      if (window._dashboardData.jails) {
+        var keys = Object.keys(window._dashboardData.jails);
+        for (var i = 0; i < keys.length; i++) {
+          if (seed.indexOf(keys[i]) === -1) seed.push(keys[i]);
+        }
+      }
+    }
+    var ordered = [];
+    for (var c = 0; c < CANONICAL_JAIL_ORDER.length; c++) {
+      if (seed.indexOf(CANONICAL_JAIL_ORDER[c]) !== -1) ordered.push(CANONICAL_JAIL_ORDER[c]);
+    }
+    for (var s = 0; s < seed.length; s++) {
+      if (ordered.indexOf(seed[s]) === -1) ordered.push(seed[s]);
+    }
+    return ordered;
+  }
+
+  /**
+   * Stable jail → palette color mapping shared by all charts.
+   * @param {string} jail - Raw jail name
+   * @returns {string} CSS color value
+   */
+  function getJailColorForName(jail) {
+    var names = getCanonicalJailNames();
+    var idx = names.indexOf(jail);
+    return getJailColor(idx < 0 ? 0 : idx);
   }
 
   /**
@@ -93,7 +152,7 @@
         pieData.push({
           name: sorted[i].name,
           value: sorted[i].value,
-          itemStyle: { color: getJailColor(i) }
+          itemStyle: { color: sorted[i].color || getJailColor(i) }
         });
       } else {
         otherValue += sorted[i].value;
@@ -239,13 +298,14 @@
           text: t('errors.noData'),
           left: 'center',
           top: 'center',
-          textStyle: { color: getCSSVar('--text-muted'), fontSize: 14 }
+          textStyle: chartText(getCSSVar('--text-muted'), 14, 400)
         }
       });
       return;
     }
 
     var colors = getChartColors();
+    var dark = isDarkTheme();
 
     // Dynamically detect jail names from the data (meta.jailNames or object keys)
     var jailNames = (window._dashboardData && window._dashboardData.meta && window._dashboardData.meta.jailNames)
@@ -264,12 +324,22 @@
     var totalData = filtered.map(function (d) { return d.total; });
     var maData = movingAverage(totalData, 7);
 
+    // Order jails canonically so every chart shares the same jail → palette slot
+    var canonicalOrder = getCanonicalJailNames();
+    jailNames = jailNames.slice().sort(function (a, b) {
+      var ai = canonicalOrder.indexOf(a);
+      var bi = canonicalOrder.indexOf(b);
+      if (ai === -1) ai = canonicalOrder.length;
+      if (bi === -1) bi = canonicalOrder.length;
+      return ai - bi;
+    });
+
     // Build per-jail label/color maps for tooltip
     var jailLabels = [];
     var jailColors = [];
     for (var ji = 0; ji < jailNames.length; ji++) {
       jailLabels.push(getJailLabel(jailNames[ji]));
-      jailColors.push(getJailColor(ji));
+      jailColors.push(getJailColorForName(jailNames[ji]));
     }
 
     // Build series: one stacked bar per jail + moving average line
@@ -287,7 +357,7 @@
         data: filtered.map(function (d) { return d[jn] || 0; }),
         itemStyle: {
           color: jColor,
-          borderRadius: si === jailNames.length - 1 ? [2, 2, 0, 0] : [0, 0, 0, 0]
+          borderRadius: 0
         },
         barMaxWidth: 28,
         emphasis: {
@@ -303,25 +373,25 @@
       smooth: 0.3,
       symbol: 'none',
       lineStyle: {
-        color: colors.total,
+        color: colors.average,
         width: 2,
         type: 'solid'
       },
+      itemStyle: { color: colors.average },
       z: 10
     });
 
     var option = {
       backgroundColor: colors.bg,
+      textStyle: { fontFamily: CHART_FONT, fontWeight: 400 },
 
-      tooltip: {
+      tooltip: Object.assign({
         trigger: 'axis',
         axisPointer: {
           type: 'shadow',
-          shadowStyle: { color: 'rgba(255,255,255,0.05)' }
+          shadowStyle: { color: dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }
         },
-        backgroundColor: colors.cardBg,
-        borderColor: colors.border,
-        textStyle: { color: colors.text, fontSize: 12 },
+        padding: [10, 14],
         formatter: function (params) {
           if (!params || !params.length) return '';
 
@@ -346,7 +416,7 @@
             var jLabel = jailLabels[ji];
             var val = jailVals[jLabel] || 0;
             html += '<div style="display:flex;align-items:center;gap:6px;margin:2px 0">'
-              + '<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'
+              + '<span style="display:inline-block;width:8px;height:8px;background:'
               + jailColors[ji] + '"></span>'
               + jLabel + ': <b>' + val.toLocaleString() + '</b></div>';
           }
@@ -358,20 +428,21 @@
             html += '<div style="display:flex;align-items:center;gap:6px;margin:2px 0;border-top:1px solid '
               + colors.border + ';padding-top:4px;margin-top:4px">'
               + '<span style="display:inline-block;width:10px;height:2px;background:'
-              + colors.total + '"></span>'
+              + colors.average + '"></span>'
               + t('charts.movingAverage') + ': <b>' + maVal.toLocaleString() + '</b></div>';
           }
 
           return html;
         }
-      },
+      }, getTooltipStyle(colors, dark)),
 
       legend: {
         data: legendData,
         top: 0,
         left: 'center',
-        textStyle: { color: colors.text, fontSize: 12 },
-        itemWidth: 14,
+        textStyle: chartText(colors.text, 12, 400),
+        icon: 'rect',
+        itemWidth: 10,
         itemHeight: 10,
         itemGap: 16
       },
@@ -389,9 +460,7 @@
         data: dates,
         axisLine: { lineStyle: { color: colors.grid } },
         axisTick: { lineStyle: { color: colors.grid } },
-        axisLabel: {
-          color: colors.text,
-          fontSize: 11,
+        axisLabel: Object.assign(chartText(colors.text, 11, 400), {
           rotate: dates.length > 14 ? 45 : 0,
           formatter: function (val) {
             // Show MM-DD format when many dates
@@ -401,24 +470,22 @@
             }
             return val;
           }
-        },
+        }),
         splitLine: { show: false }
       },
 
       yAxis: {
         type: 'value',
         name: t('charts.count'),
-        nameTextStyle: { color: colors.text, fontSize: 11 },
+        nameTextStyle: chartText(colors.text, 11, 400),
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: {
-          color: colors.text,
-          fontSize: 11,
+        axisLabel: Object.assign(chartText(colors.text, 11, 400), {
           formatter: function (val) {
             if (val >= 1000) return (val / 1000).toFixed(val >= 10000 ? 0 : 1) + 'k';
             return val;
           }
-        },
+        }),
         splitLine: { lineStyle: { color: colors.grid, type: 'dashed' } }
       },
 
@@ -460,7 +527,7 @@
           text: emptyMsg,
           left: 'center',
           top: 'center',
-          textStyle: { color: getCSSVar('--text-muted'), fontSize: 13 }
+          textStyle: chartText(getCSSVar('--text-muted'), 13, 400)
         }
       });
       return;
@@ -484,12 +551,22 @@
       }
     }
 
+    // Order jails canonically so every chart shares the same jail → palette slot
+    var canonicalOrder = getCanonicalJailNames();
+    jailNames = jailNames.slice().sort(function (a, b) {
+      var ai = canonicalOrder.indexOf(a);
+      var bi = canonicalOrder.indexOf(b);
+      if (ai === -1) ai = canonicalOrder.length;
+      if (bi === -1) bi = canonicalOrder.length;
+      return ai - bi;
+    });
+
     // Build series data per jail + total
     var seriesData = [];
     var legendData = [];
     for (var ji = 0; ji < jailNames.length; ji++) {
       var jn = jailNames[ji];
-      var jColor = getJailColor(ji);
+      var jColor = getJailColorForName(jn);
       var jLabel = getJailLabel(jn);
       legendData.push(jLabel);
       seriesData.push({
@@ -541,6 +618,7 @@
     var option = {
       backgroundColor: 'transparent',
       animation: false,
+      textStyle: { fontFamily: CHART_FONT, fontWeight: 400 },
 
       tooltip: Object.assign({
         trigger: 'axis',
@@ -551,7 +629,7 @@
           var html = '<div style="font-weight:600;margin-bottom:6px;font-size:13px">' + dateStr + '</div>';
           for (var i = 0; i < params.length; i++) {
             html += '<div style="display:flex;align-items:center;gap:6px;margin:3px 0;font-size:12px">' +
-              '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + params[i].color + '"></span>' +
+              '<span style="display:inline-block;width:8px;height:8px;background:' + params[i].color + '"></span>' +
               '<span>' + params[i].seriesName + '</span>' +
               '<span style="margin-left:auto;font-weight:600">' + Number(params[i].value[1]).toLocaleString() + '</span>' +
               '</div>';
@@ -564,17 +642,17 @@
         data: legendData,
         top: 4,
         right: 16,
-        textStyle: { color: colors.text, fontSize: 12 },
-        icon: 'roundRect',
-        itemWidth: 14,
-        itemHeight: 8,
+        textStyle: chartText(colors.text, 12, 400),
+        icon: 'rect',
+        itemWidth: 10,
+        itemHeight: 10,
         itemGap: 16
       },
 
       grid: {
         top: 44,
         right: 16,
-        bottom: 56,
+        bottom: 84,
         left: 56,
         containLabel: false
       },
@@ -584,27 +662,26 @@
         boundaryGap: false,
         axisLine: { lineStyle: { color: colors.grid } },
         axisTick: { lineStyle: { color: colors.grid } },
-        axisLabel: {
-          color: colors.text,
-          fontSize: 11,
+        axisLabel: Object.assign(chartText(colors.text, 11, 400), {
+          hideOverlap: true,
+          rotate: chart.getWidth() < 640 ? 30 : 0,
+          margin: 8,
           formatter: function (val) { return fmtDate(val); }
-        },
+        }),
         splitLine: { show: false }
       },
 
       yAxis: {
         type: 'value',
         name: t('charts.attacks'),
-        nameTextStyle: { color: colors.text, fontSize: 11, padding: [0, 0, 0, -30] },
+        nameTextStyle: Object.assign(chartText(colors.text, 11, 400), { padding: [0, 0, 0, -30] }),
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: {
-          color: colors.text,
-          fontSize: 11,
+        axisLabel: Object.assign(chartText(colors.text, 11, 400), {
           formatter: function (val) {
             return val >= 1000 ? (val / 1000).toFixed(val >= 10000 ? 0 : 1) + 'k' : val;
           }
-        },
+        }),
         splitLine: { lineStyle: { color: colors.grid, type: 'dashed' } }
       },
 
@@ -612,12 +689,13 @@
         {
           type: 'slider',
           bottom: 8,
-          height: 22,
+          height: 16,
+          borderRadius: 0,
           borderColor: colors.grid,
           backgroundColor: dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)',
           fillerColor: hexToRgba(colors.total, 0.12),
           handleStyle: { color: colors.total, borderColor: colors.total },
-          textStyle: { color: colors.text, fontSize: 10 },
+          textStyle: chartText(colors.text, 10, 400),
           dataBackground: {
             lineStyle: { color: colors.grid },
             areaStyle: { color: hexToRgba(colors.total, 0.08) }
@@ -711,8 +789,7 @@
       var entry = data[i];
       var rank = i + 1;
       var isBanned = entry.isBanned || false;
-      var flag = getCountryFlag(entry.country);
-      var countryDisplay = flag ? flag + ' ' + (entry.country || '--') : (entry.country || '--');
+      var countryDisplay = entry.country || '--';
       var statusClass = isBanned ? 'ip-banned' : 'ip-active';
       var statusText = isBanned ? t('topIPs.banned') : t('topIPs.active');
       var rowClass = isBanned ? ' ip-table__row--banned' : '';
@@ -856,7 +933,7 @@
           text: t('errors.noData'),
           left: 'center',
           top: 'center',
-          textStyle: { color: getCSSVar('--text-muted'), fontSize: 14 }
+          textStyle: chartText(getCSSVar('--text-muted'), 14, 400)
         }
       });
       return;
@@ -894,14 +971,15 @@
       }
     }
 
-    // Theme-aware gradient colors
+    // Theme-aware gradient: transparent → cyan/total → magenta/map
     var inRangeColor = dark
-      ? ['#1a1c2b', '#f87171']
-      : ['#e8eaf0', '#dc2626'];
+      ? [hexToRgba(colors.total, 0), colors.total, colors.map]
+      : ['#FFFFFF', colors.total, colors.map];
 
     var option = {
       backgroundColor: 'transparent',
       animation: false,
+      textStyle: { fontFamily: CHART_FONT, fontWeight: 400 },
 
       tooltip: Object.assign({
         padding: [8, 12],
@@ -929,11 +1007,9 @@
         position: 'bottom',
         axisLine: { lineStyle: { color: colors.grid } },
         axisTick: { show: false },
-        axisLabel: {
-          color: colors.text,
-          fontSize: 10,
+        axisLabel: Object.assign(chartText(colors.text, 10, 400), {
           interval: 2
-        },
+        }),
         splitLine: { show: false }
       },
 
@@ -942,10 +1018,7 @@
         data: dayNames,
         axisLine: { lineStyle: { color: colors.grid } },
         axisTick: { show: false },
-        axisLabel: {
-          color: colors.text,
-          fontSize: 11
-        },
+        axisLabel: chartText(colors.text, 11, 400),
         splitLine: { show: false }
       },
 
@@ -959,12 +1032,12 @@
         itemHeight: 160,
         itemWidth: 12,
         text: [String(maxVal), '0'],
-        textStyle: { color: colors.text, fontSize: 10 },
+        textStyle: chartText(colors.text, 10, 400),
         inRange: {
           color: inRangeColor
         },
         outOfRange: {
-          color: dark ? '#1a1c2b' : '#e8eaf0'
+          color: dark ? '#16162A' : '#FFFFFF'
         }
       },
 
@@ -972,9 +1045,9 @@
         type: 'heatmap',
         data: heatData,
         itemStyle: {
-          borderColor: dark ? '#0f1117' : '#ffffff',
+          borderColor: dark ? '#12121E' : '#FFFFFF',
           borderWidth: 2,
-          borderRadius: 2
+          borderRadius: 0
         },
         emphasis: {
           itemStyle: {
@@ -1148,7 +1221,7 @@
           text: t('errors.noData'),
           left: 'center',
           top: 'center',
-          textStyle: { color: getCSSVar('--text-muted'), fontSize: 14 }
+          textStyle: chartText(getCSSVar('--text-muted'), 14, 400)
         }
       });
       return;
@@ -1174,15 +1247,9 @@
     var lowColor = dark ? hexToRgba(accentColor, 0.15) : hexToRgba(accentColor, 0.1);
     var highColor = accentColor;
 
-    // --- 3. Stable jail color mapping (order of first appearance) ---
-    var jailIndex = {};
+    // --- 3. Stable jail color mapping (shared canonical order) ---
     function jailColorFor(name) {
-      var key = name || '';
-      if (Object.prototype.hasOwnProperty.call(jailIndex, key)) {
-        return getJailColor(jailIndex[key]);
-      }
-      jailIndex[key] = Object.keys(jailIndex).length;
-      return getJailColor(jailIndex[key]);
+      return getJailColorForName(name || '');
     }
 
     // --- 4. Filter attacker points with usable lat/lon (skip private/IPv6/Unknown) ---
@@ -1196,6 +1263,7 @@
       if (isNaN(la) || isNaN(lo)) continue;
       attackerPoints.push({
         ip: e.ip || '', count: e.count || 0, jail: e.jail || '',
+        isBanned: !!e.isBanned,
         city: e.city || '', country: e.country || '', lat: la, lon: lo
       });
     }
@@ -1215,17 +1283,19 @@
     var attackerScatterData = [];
     for (var n = 0; n < attackerPoints.length; n++) {
       var p = attackerPoints[n];
-      var pc = jailColorFor(p.jail) || accentColor;
+      // Banned sources win the magenta map color over the per-jail neon color.
+      var pc = p.isBanned ? accentColor : (jailColorFor(p.jail) || accentColor);
       attackerScatterData.push({
         name: p.ip,
         ip: p.ip,
         count: p.count,
         jail: p.jail,
+        isBanned: p.isBanned,
         city: p.city,
         country: p.country,
         value: [p.lon, p.lat, p.count],
         symbolSize: 6 + lnScale(p.count) * 18,
-        itemStyle: { color: pc, shadowBlur: 6, shadowColor: pc, opacity: 0.9 }
+        itemStyle: { color: pc, shadowBlur: 8, shadowColor: pc, opacity: 0.9 }
       });
     }
 
@@ -1250,11 +1320,11 @@
       var loc = (d.city || '') + ((d.city && d.country) ? ', ' : '') + (d.country || '');
       if (loc) parts.push(loc);
       if (parts.length) {
-        html += '<div style="font-size:12px;color:' + (dark ? '#9ca3af' : '#6b7280') + '">' +
+        html += '<div style="font-size:12px;color:' + colors.text + ';opacity:0.8">' +
           escapeHtml(parts.join(' · ')) + '</div>';
       }
       if (suffix) {
-        html += '<div style="font-size:12px;color:' + (dark ? '#9ca3af' : '#6b7280') + '">' +
+        html += '<div style="font-size:12px;color:' + colors.text + ';opacity:0.8">' +
           escapeHtml(suffix) + '</div>';
       }
       return html;
@@ -1269,13 +1339,13 @@
         geoIndex: 0,
         data: mapData,
         emphasis: {
-          label: { show: true, color: '#fff', fontSize: 12 },
-          itemStyle: { areaColor: accentColor, borderColor: '#fff', borderWidth: 1 }
+          label: Object.assign(chartText(dark ? '#0A0A12' : '#FFFFFF', 12, 400), { show: true }),
+          itemStyle: { areaColor: accentColor, borderColor: dark ? '#FF2BD6' : '#B02A8E', borderWidth: 1 }
         },
         itemStyle: {
-          borderColor: dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
+          borderColor: dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)',
           borderWidth: 0.5,
-          areaColor: dark ? '#1e2030' : '#e8eaf0'
+          areaColor: dark ? '#16162A' : '#E4E7F0'
         },
         label: { show: false },
         selectedMode: false
@@ -1290,10 +1360,10 @@
         data: attackerScatterData,
         symbol: 'circle',
         zlevel: 3,
-        rippleEffect: { period: 4, brushType: 'stroke', scale: 4 },
+        rippleEffect: { period: 4, brushType: 'stroke', scale: 5 },
         showEffectOn: reducedMotion ? 'emphasis' : 'render',
         label: { show: false },
-        itemStyle: { opacity: 0.85 }
+        itemStyle: { color: accentColor, opacity: 0.85 }
       });
     }
 
@@ -1301,6 +1371,7 @@
     var option = {
       backgroundColor: 'transparent',
       animation: false,
+      textStyle: { fontFamily: CHART_FONT, fontWeight: 400 },
 
       tooltip: Object.assign({
         trigger: 'item',
@@ -1313,7 +1384,7 @@
             var html = '<div style="font-weight:600;margin-bottom:4px">' + escapeHtml(params.name) + '</div>';
             html += '<div style="font-size:12px">' + t('map.attacksFrom') + ': <b>' +
               d.value.toLocaleString() + '</b></div>';
-            html += '<div style="font-size:12px;color:' + (dark ? '#9ca3af' : '#6b7280') + '">' +
+            html += '<div style="font-size:12px;color:' + colors.text + ';opacity:0.8">' +
               'IPs: ' + d.ipCount + '</div>';
             return html;
           }
@@ -1330,15 +1401,15 @@
         scaleLimit: { min: 1, max: 8 },
         label: { show: false },
         itemStyle: {
-          areaColor: dark ? '#1e2030' : '#e8eaf0',
-          borderColor: dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
+          areaColor: dark ? '#16162A' : '#E4E7F0',
+          borderColor: dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)',
           borderWidth: 0.5
         },
         emphasis: {
           label: { show: false },
           itemStyle: {
             areaColor: accentColor,
-            borderColor: '#fff',
+            borderColor: dark ? '#FF2BD6' : '#B02A8E',
             borderWidth: 1
           }
         },
@@ -1351,7 +1422,7 @@
         left: 20,
         bottom: 20,
         text: [t('charts.count') + ' \u2191', '\u2193'],
-        textStyle: { color: colors.text, fontSize: 11 },
+        textStyle: chartText(colors.text, 11, 400),
         inRange: {
           color: [lowColor, highColor]
         },
@@ -1446,7 +1517,7 @@
           text: t('errors.noData'),
           left: 'center',
           top: 'center',
-          textStyle: { color: getCSSVar('--text-muted'), fontSize: 14 }
+          textStyle: chartText(getCSSVar('--text-muted'), 14, 400)
         }
       });
       return;
@@ -1455,13 +1526,7 @@
     var colors = getChartColors();
     var dark = isDarkTheme();
 
-    // Find jail index for color palette
-    var jailNames = (window._dashboardData && window._dashboardData.meta && window._dashboardData.meta.jailNames)
-      ? window._dashboardData.meta.jailNames
-      : [];
-    var jailIdx = jailNames.indexOf(jail);
-    if (jailIdx < 0) jailIdx = 0;
-    var jailColor = getJailColor(jailIdx);
+    var jailColor = getJailColorForName(jail);
     var jailLabel = getJailLabel(jail);
 
     var trends = data.trends || [];
@@ -1490,19 +1555,17 @@
     var option = {
       backgroundColor: 'transparent',
       animation: false,
+      textStyle: { fontFamily: CHART_FONT, fontWeight: 400 },
 
       tooltip: Object.assign({
         trigger: 'axis',
-        textStyle: { fontSize: 12 },
         formatter: function (params) {
           if (!params || !params.length) return '';
           var dateStr = dates[params[0].dataIndex] || params[0].axisValue;
           return '<b>' + dateStr + '</b><br/>' +
             params[0].seriesName + ': <b>' + Number(params[0].value).toLocaleString() + '</b>';
         }
-      }, getTooltipStyle(colors, dark), {
-        textStyle: { color: dark ? '#e8eaf0' : '#1a1c2b', fontSize: 12 }
-      }),
+      }, getTooltipStyle(colors, dark)),
 
       grid: {
         left: 50,
@@ -1517,11 +1580,9 @@
         data: displayDates,
         axisLine: { lineStyle: { color: colors.grid } },
         axisTick: { lineStyle: { color: colors.grid } },
-        axisLabel: {
-          color: colors.text,
-          fontSize: 11,
+        axisLabel: Object.assign(chartText(colors.text, 11, 400), {
           rotate: dates.length > 5 ? 45 : 0
-        },
+        }),
         splitLine: { show: false }
       },
 
@@ -1529,13 +1590,11 @@
         type: 'value',
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: {
-          color: colors.text,
-          fontSize: 11,
+        axisLabel: Object.assign(chartText(colors.text, 11, 400), {
           formatter: function (val) {
             return val >= 1000 ? (val / 1000).toFixed(val >= 10000 ? 0 : 1) + 'k' : val;
           }
-        },
+        }),
         splitLine: { lineStyle: { color: colors.grid, type: 'dashed' } }
       },
 
@@ -1545,7 +1604,7 @@
         data: values,
         itemStyle: {
           color: jailColor,
-          borderRadius: [3, 3, 0, 0]
+          borderRadius: 0
         },
         barMaxWidth: 24,
         emphasis: {
@@ -1616,7 +1675,7 @@
           text: t('errors.noData'),
           left: 'center',
           top: 'center',
-          textStyle: { color: getCSSVar('--text-muted'), fontSize: 14 }
+          textStyle: chartText(getCSSVar('--text-muted'), 14, 400)
         }
       });
       return;
@@ -1627,13 +1686,14 @@
     var option = {
       backgroundColor: 'transparent',
       animation: false,
+      textStyle: { fontFamily: CHART_FONT, fontWeight: 400 },
 
       tooltip: Object.assign({
         trigger: 'item',
         padding: [10, 14],
         formatter: function (params) {
           return '<div style="display:flex;align-items:center;gap:6px;margin:2px 0">' +
-            '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' + params.color + '"></span>' +
+            '<span style="display:inline-block;width:8px;height:8px;background:' + params.color + '"></span>' +
             '<span>' + params.name + '</span>' +
             '<span style="margin-left:auto;font-weight:600">' + params.value.toLocaleString() + '</span>' +
             '</div>' +
@@ -1646,11 +1706,11 @@
         orient: 'horizontal',
         bottom: 0,
         left: 'center',
-        textStyle: { color: colors.text, fontSize: 12 },
-        icon: 'circle',
+        textStyle: chartText(colors.text, 12, 400),
+        icon: 'rect',
         itemWidth: 10,
         itemHeight: 10,
-        itemGap: 20,
+        itemGap: 16,
         formatter: function (name) {
           if (narrow) return name;
           for (var i = 0; i < pieData.length; i++) {
@@ -1667,24 +1727,27 @@
         {
           type: 'text',
           left: 'center',
-          top: '38%',
+          top: '35%',
           style: {
             text: totalAttacks.toLocaleString(),
             textAlign: 'center',
+            fontFamily: CHART_FONT,
             fill: colors.text,
             fontSize: 22,
-            fontWeight: 700
+            fontWeight: 600
           }
         },
         {
           type: 'text',
           left: 'center',
-          top: '48%',
+          top: '45%',
           style: {
             text: t('regionChart.totalAttacks'),
             textAlign: 'center',
+            fontFamily: CHART_FONT,
             fill: colors.text,
             fontSize: 11,
+            fontWeight: 400,
             opacity: 0.7
           }
         }
@@ -1693,9 +1756,9 @@
       series: [
         {
           type: 'pie',
-          radius: narrow ? ['40%', '60%'] : ['40%', '70%'],
-          center: ['50%', '45%'],
-          avoidLabelOverlap: false,
+          radius: narrow ? ['34%', '56%'] : ['36%', '62%'],
+          center: ['50%', '42%'],
+          avoidLabelOverlap: true,
           label: { show: false },
           labelLine: { show: false },
           emphasis: {
@@ -1740,7 +1803,7 @@
     var colors = getChartColors();
     var dark = isDarkTheme();
 
-    // Build pie data from jails — dynamic color/label via palette
+    // Build pie data from jails — stable jail → color mapping shared with other charts
     var entries = [];
     var totalAttacks = 0;
     var jailNames = Object.keys(data.jails);
@@ -1752,7 +1815,8 @@
       totalAttacks += attacks;
       entries.push({
         name: getJailLabel(name),
-        value: attacks
+        value: attacks,
+        color: getJailColorForName(name)
       });
     }
     var pieData = buildTopNPieData(entries, narrow ? 5 : 8);
@@ -1765,7 +1829,7 @@
           text: t('errors.noData'),
           left: 'center',
           top: 'center',
-          textStyle: { color: getCSSVar('--text-muted'), fontSize: 14 }
+          textStyle: chartText(getCSSVar('--text-muted'), 14, 400)
         }
       });
       return;
@@ -1776,13 +1840,14 @@
     var option = {
       backgroundColor: 'transparent',
       animation: false,
+      textStyle: { fontFamily: CHART_FONT, fontWeight: 400 },
 
       tooltip: Object.assign({
         trigger: 'item',
         padding: [10, 14],
         formatter: function (params) {
           return '<div style="display:flex;align-items:center;gap:6px;margin:2px 0">' +
-            '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' + params.color + '"></span>' +
+            '<span style="display:inline-block;width:8px;height:8px;background:' + params.color + '"></span>' +
             '<span>' + params.name + '</span>' +
             '<span style="margin-left:auto;font-weight:600">' + params.value.toLocaleString() + '</span>' +
             '</div>' +
@@ -1795,11 +1860,11 @@
         orient: 'horizontal',
         bottom: 0,
         left: 'center',
-        textStyle: { color: colors.text, fontSize: 12 },
-        icon: 'circle',
+        textStyle: chartText(colors.text, 12, 400),
+        icon: 'rect',
         itemWidth: 10,
         itemHeight: 10,
-        itemGap: 20,
+        itemGap: 16,
         formatter: function (name) {
           if (narrow) return name;
           for (var i = 0; i < pieData.length; i++) {
@@ -1816,22 +1881,25 @@
         {
           type: 'text',
           left: 'center',
-          top: '38%',
+          top: '35%',
           style: {
             text: totalAttacks.toLocaleString(),
             textAlign: 'center',
+            fontFamily: CHART_FONT,
+            fontWeight: 600,
             fill: colors.text,
-            fontSize: 22,
-            fontWeight: 700
+            fontSize: 22
           }
         },
         {
           type: 'text',
           left: 'center',
-          top: '48%',
+          top: '45%',
           style: {
             text: t('jailStats.totalAttacks'),
             textAlign: 'center',
+            fontFamily: CHART_FONT,
+            fontWeight: 400,
             fill: colors.text,
             fontSize: 11,
             opacity: 0.7
@@ -1842,9 +1910,9 @@
       series: [
         {
           type: 'pie',
-          radius: narrow ? ['40%', '60%'] : ['40%', '70%'],
-          center: ['50%', '45%'],
-          avoidLabelOverlap: false,
+          radius: narrow ? ['34%', '56%'] : ['36%', '62%'],
+          center: ['50%', '42%'],
+          avoidLabelOverlap: true,
           label: { show: false },
           labelLine: { show: false },
           emphasis: {

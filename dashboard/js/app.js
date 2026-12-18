@@ -51,7 +51,7 @@
   // ============================================================
 
   /**
-   * Render the 4 stats cards from dashboard summary data.
+   * Render the 4 numeric stats fields in the stats banner.
    * @param {object} data - Full dashboard JSON object
    */
   function renderStatsCards(data) {
@@ -83,17 +83,17 @@
         const diff = currentVal - prev[card.key];
         if (diff > 0) {
           trendEl.textContent = '\u25B2 ' + Math.abs(diff).toLocaleString();
-          trendEl.className = 'stat-card__trend stat-card__trend--up';
+          trendEl.className = 'stat-field__trend stat-field__trend--up';
         } else if (diff < 0) {
           trendEl.textContent = '\u25BC ' + Math.abs(diff).toLocaleString();
-          trendEl.className = 'stat-card__trend stat-card__trend--down';
+          trendEl.className = 'stat-field__trend stat-field__trend--down';
         } else {
           trendEl.textContent = '';
-          trendEl.className = 'stat-card__trend';
+          trendEl.className = 'stat-field__trend';
         }
       } else if (trendEl) {
         trendEl.textContent = '';
-        trendEl.className = 'stat-card__trend';
+        trendEl.className = 'stat-field__trend';
       }
     });
 
@@ -106,31 +106,31 @@
   }
 
   /**
-   * Render the Fail2Ban service status card.
+   * Render the Fail2Ban service status field in the stats banner.
    * @param {object} data - Full dashboard JSON object
    */
   function renderF2BStatusCard(data) {
     var el = document.getElementById('stat-f2b-status');
     if (!el) return;
 
-    var card = document.getElementById('stat-f2b-status-card');
+    var field = document.getElementById('stat-f2b-status-card');
     var status = data && data.summary && data.summary.f2bStatus;
-    if (!status) {
-      el.textContent = '--';
-      if (card) card.classList.remove('stat-card--running', 'stat-card--stopped');
-      return;
-    }
-
-    var key = 'stats.f2bStatus.' + status;
+    var key = 'stats.f2bStatus.' + (status || 'unknown');
     var translated = t(key);
-    el.textContent = translated !== key ? translated : status;
+    el.textContent = translated !== key ? translated : (status || '--');
 
-    if (card) {
-      card.classList.remove('stat-card--running', 'stat-card--stopped');
+    if (field) {
+      field.classList.remove(
+        'stat-field--running',
+        'stat-field--stopped',
+        'stat-field--unknown'
+      );
       if (status === 'running') {
-        card.classList.add('stat-card--running');
+        field.classList.add('stat-field--running');
       } else if (status === 'stopped') {
-        card.classList.add('stat-card--stopped');
+        field.classList.add('stat-field--stopped');
+      } else {
+        field.classList.add('stat-field--unknown');
       }
     }
   }
@@ -283,12 +283,10 @@
       var maxIPs = Math.min(topIPs.length, 10);
       for (var k = 0; k < maxIPs; k++) {
         var ip = topIPs[k];
-        var flag = getCountryFlag(ip.country);
-        var countryDisplay = flag ? flag + ' ' + (ip.country || '--') : (ip.country || '--');
         ipsHTML += '<tr>' +
           '<td class="ip-table__rank">' + (k + 1) + '</td>' +
           '<td class="ip-table__ip">' + escapeHtml(ip.ip || '--') + '</td>' +
-          '<td class="ip-table__country">' + escapeHtml(countryDisplay) + '</td>' +
+          '<td class="ip-table__country">' + escapeHtml(ip.country || '--') + '</td>' +
           '<td class="ip-table__count">' + Number(ip.count || 0).toLocaleString() + '</td>' +
         '</tr>';
       }
@@ -313,11 +311,9 @@
 
       for (var b = 0; b < bannedIPs.length; b++) {
         var bIP = bannedIPs[b];
-        var bFlag = getCountryFlag(bIP.country);
-        var bCountry = bFlag ? bFlag + ' ' + (bIP.country || '--') : (bIP.country || '--');
         bannedHTML += '<tr>' +
           '<td class="ip-table__ip">' + escapeHtml(bIP.ip || '--') + '</td>' +
-          '<td class="ip-table__country">' + escapeHtml(bCountry) + '</td>' +
+          '<td class="ip-table__country">' + escapeHtml(bIP.country || '--') + '</td>' +
           '<td class="ip-table__last-seen">' + formatLogTimestamp(bIP.lastBannedAt) + '</td>' +
         '</tr>';
       }
@@ -402,7 +398,7 @@
       return;
     }
 
-    // Build jail→index map for dynamic color
+    // Build jail->index map for dynamic color
     var jailNames = (data && data.meta && data.meta.jailNames) ? data.meta.jailNames : [];
     var jailIndexMap = {};
     for (var ji = 0; ji < jailNames.length; ji++) {
@@ -692,7 +688,7 @@
     const saved = localStorage.getItem(LS_THEME);
     const theme = saved || 'dark';
     document.documentElement.setAttribute('data-theme', theme);
-    updateThemeIcon(theme);
+    updateThemeLabel(theme);
   }
 
   /**
@@ -703,19 +699,24 @@
     const next = current === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem(LS_THEME, next);
-    updateThemeIcon(next);
+    updateThemeLabel(next);
     refreshChartsOnThemeChange(currentData);
   }
 
   /**
-   * Update the theme toggle button icon.
+   * Update the theme toggle button label with the active theme.
    * @param {string} theme
    */
-  function updateThemeIcon(theme) {
-    const icon = document.getElementById('theme-icon');
-    if (!icon) return;
-    // Sun for dark mode (click to go light), Moon for light mode (click to go dark)
-    icon.textContent = theme === 'dark' ? '\u263E' : '\u2600';
+  function updateThemeLabel(theme) {
+    const label = document.getElementById('theme-label');
+    if (!label) return;
+    const key = theme === 'dark' ? 'buttons.themeDark' : 'buttons.themeLight';
+    const fallback = theme === 'dark' ? 'Dark' : 'Light';
+    const hasTranslations = typeof t === 'function' &&
+      window.i18n && window.i18n.translations &&
+      window.i18n.translations.buttons;
+    const translated = hasTranslations ? t(key) : key;
+    label.textContent = translated !== key ? translated : fallback;
   }
 
   // ============================================================
@@ -726,6 +727,7 @@
    * Re-render dynamic content when language changes.
    */
   function onLanguageChanged() {
+    updateThemeLabel(document.documentElement.getAttribute('data-theme') || 'dark');
     if (currentData) {
       renderStatsCards(currentData);
       renderF2BStatusCard(currentData);
@@ -772,6 +774,7 @@
     if (typeof initI18n === 'function') {
       await initI18n();
     }
+    updateThemeLabel(document.documentElement.getAttribute('data-theme') || 'dark');
 
     // Theme toggle button
     const themeBtn = document.getElementById('theme-toggle');

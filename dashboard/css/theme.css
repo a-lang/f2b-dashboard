@@ -1,72 +1,71 @@
 /* ============================================================
    Fail2Ban Dashboard — Theme System
-   Dark theme (default) + Light theme via [data-theme="light"]
+   Cyberpunk dark (default) + "daylight terminal" light
    ============================================================ */
 
 :root {
-  /* --- Dark theme (default) --- */
+  /* Backgrounds — 60% */
+  --bg-primary: #0A0A12;
+  --bg-secondary: #0E0E1C;
+  --bg-card: #12121E;
+  --bg-card-hover: #16162A;
+  --bg-header: #0C0C16;
+  --bg-input: #12121E;
 
-  /* Backgrounds */
-  --bg-primary: #0f1117;
-  --bg-secondary: #161922;
-  --bg-card: #1c1f2e;
-  --bg-card-hover: #232738;
-  --bg-header: #12141d;
-  --bg-input: #1c1f2e;
+  /* Text — 30% */
+  --text-primary: #C6CBE0;
+  --text-secondary: #9AA0BC;
+  --text-muted: #8A90AC;
+  --text-inverse: #0A0A12;
 
-  /* Text */
-  --text-primary: #e8eaf0;
-  --text-secondary: #8b8fa3;
-  --text-muted: #5c6078;
-  --text-inverse: #0f1117;
+  /* Neon accents — 10% */
+  --accent: #00F0FF;
+  --accent-hover: #66F6FF;
+  --accent-muted: rgba(0, 240, 255, 0.08);
+  --accent-glow: rgba(0, 240, 255, 0.45);
+  --glow-data: rgba(0, 240, 255, 0.15);
 
-  /* Accent */
-  --accent: #38bdf8;
-  --accent-hover: #7dd3fc;
-  --accent-muted: rgba(56, 189, 248, 0.15);
+  --danger: #FF6BE4;
+  --danger-neon: #FF2BD6;
+  --warning: #FCEE09;
+  --success: #00F0FF;
+  --info: #9A72FF;
 
-  /* Semantic */
-  --success: #34d399;
-  --warning: #fbbf24;
-  --danger: #f87171;
-  --info: #60a5fa;
+  /* Borders */
+  --border: #23233E;
+  --border-light: #1A1A30;
 
-  /* Borders & Shadows */
-  --border: #2a2d3e;
-  --border-light: #1f2233;
-  --shadow: 0 1px 3px rgba(6, 9, 20, 0.55), 0 1px 2px rgba(6, 9, 20, 0.4);
-  --shadow-lg: 0 4px 12px rgba(6, 9, 20, 0.65), 0 2px 4px rgba(6, 9, 20, 0.5);
-  --shadow-card: 0 1px 4px rgba(6, 9, 20, 0.4);
-
-  /* Chart colors — jail palette (supports up to 8 jails) */
-  --chart-jail-1: #f87171;   /* red — sshd (default) */
-  --chart-jail-2: #fbbf24;   /* amber — asterisk (default) */
-  --chart-jail-3: #a78bfa;   /* violet */
-  --chart-jail-4: #34d399;   /* emerald */
-  --chart-jail-5: #60a5fa;   /* blue */
-  --chart-jail-6: #f472b6;   /* pink */
-  --chart-jail-7: #5eead4;   /* teal */
-  --chart-jail-8: #fb923c;   /* orange */
-  /* Legacy aliases (kept for backward compat) */
+  /* Chart colors — neon 8-color jail palette */
+  --chart-jail-1: #00F0FF;   /* cyan — sshd (default) */
+  --chart-jail-2: #FF2BD6;   /* magenta — asterisk (default) */
+  --chart-jail-3: #FCEE09;   /* yellow */
+  --chart-jail-4: #8B5CFF;   /* violet */
+  --chart-jail-5: #00FFA3;   /* mint */
+  --chart-jail-6: #FF7A45;   /* orange */
+  --chart-jail-7: #FF5CC8;   /* pink */
+  --chart-jail-8: #5CD8FF;   /* sky */
   --chart-sshd: var(--chart-jail-1);
   --chart-asterisk: var(--chart-jail-2);
-  --chart-total: #38bdf8;
-  --chart-map: #db2777;
-  --chart-grid: #2a2d3e;
-  --chart-text: #8b8fa3;
+  --chart-total: #E8ECFF;
+  --chart-average: #FCEE09;
+  --chart-map: #FF2BD6;
+  --chart-grid: #23233E;
+  --chart-text: #9AA0BC;
   --chart-bg: transparent;
 
   /* Scrollbar */
-  --scrollbar-track: #161922;
-  --scrollbar-thumb: #2a2d3e;
+  --scrollbar-track: #0E0E1C;
+  --scrollbar-thumb: #23233E;
 
-  /* Radius */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  /* Geometry — all corners square */
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --cut-card: 16px;
+  --cut-btn: 8px;
 
-  /* Spacing */
-  --space-xs: 4px;
+  /* Spacing — 8px multiples only */
+  --space-xs: 8px;
   --space-sm: 8px;
   --space-md: 16px;
   --space-lg: 24px;
@@ -75,70 +74,83 @@
 
   /* Typography */
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'SF Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.9375rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.5rem;
-  --text-2xl: 2rem;
-  --text-3xl: 2.5rem;
+  --font-display: 'Orbitron', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', monospace;
+  --text-base: 16px;
+  --text-lg: 20px;
+  --text-xl: 25px;
+  --text-2xl: 31px;
+  --text-3xl: 39px;
+  --text-4xl: 49px;
   --leading-tight: 1.25;
-  --leading-normal: 1.5;
-  --leading-relaxed: 1.75;
+  --leading-normal: 1.7;
+  --leading-relaxed: 1.7;
+
+  /* Scanlines — 4% total opacity (light theme halves it) */
+  --scanline-color: rgba(255, 255, 255, 0.04);
+
+  /* Native select chevron */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238A90AC' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
 
   /* Transition */
   --transition-theme: 0.3s ease;
 }
 
-/* --- Light theme --- */
+/* --- Light theme: daylight terminal --- */
 [data-theme="light"] {
-  --bg-primary: #f5f6f8;
-  --bg-secondary: #ebedf2;
-  --bg-card: #ffffff;
-  --bg-card-hover: #f8f9fb;
-  --bg-header: #ffffff;
-  --bg-input: #ebedf2;
+  --bg-primary: #F1F2F6;
+  --bg-secondary: #E9EBF1;
+  --bg-card: #FBFCFE;
+  --bg-card-hover: #F3F5F9;
+  --bg-header: #FFFFFF;
+  --bg-input: #FFFFFF;
 
-  --text-primary: #1a1c2b;
-  --text-secondary: #5c6078;
-  --text-muted: #9ca0b5;
-  --text-inverse: #ffffff;
+  /* #6A7088 failed 4.5:1 on #E9EBF1 (4.11) — darkened to pass */
+  --text-primary: #1A1C2B;
+  --text-secondary: #4A5068;
+  --text-muted: #60667E;
+  --text-inverse: #FFFFFF;
 
-  --accent: #0284c7;
-  --accent-hover: #0369a1;
-  --accent-muted: rgba(2, 132, 199, 0.1);
+  /* #007A99 failed 4.5:1 on #E9EBF1 (4.15) — darkened to pass */
+  --accent: #00728C;
+  --accent-hover: #005F75;
+  --accent-muted: rgba(0, 114, 140, 0.08);
+  --accent-glow: rgba(0, 114, 140, 0.10);
+  --glow-data: rgba(0, 114, 140, 0.05);
 
-  --success: #059669;
-  --warning: #d97706;
-  --danger: #dc2626;
-  --info: #2563eb;
+  /* #8A6D00 failed 4.5:1 on #E9EBF1 (4.13) — darkened to pass */
+  --danger: #B02A8E;
+  --danger-neon: #C2189E;
+  --warning: #806400;
+  --success: #00728C;
+  --info: #5B3FB8;
 
-  --border: #d4d7e0;
-  --border-light: #e8eaef;
-  --shadow: 0 1px 3px rgba(100, 105, 120, 0.12), 0 1px 2px rgba(100, 105, 120, 0.08);
-  --shadow-lg: 0 4px 12px rgba(100, 105, 120, 0.14), 0 2px 4px rgba(100, 105, 120, 0.08);
-  --shadow-card: 0 1px 4px rgba(100, 105, 120, 0.08);
+  --border: #C9CEDC;
+  --border-light: #DDE1EA;
 
-  /* Chart colors — jail palette (light theme) */
-  --chart-jail-1: #dc2626;   /* red — sshd */
-  --chart-jail-2: #d97706;   /* amber — asterisk */
-  --chart-jail-3: #7c3aed;   /* violet */
-  --chart-jail-4: #059669;   /* emerald */
-  --chart-jail-5: #2563eb;   /* blue */
-  --chart-jail-6: #db2777;   /* pink */
-  --chart-jail-7: #0d9488;   /* teal */
-  --chart-jail-8: #ea580c;   /* orange */
+  /* Chart colors — deepened neon palette, >=4.5:1 on white card */
+  --chart-jail-1: #007A99;   /* cyan — sshd */
+  --chart-jail-2: #B02A8E;   /* magenta — asterisk */
+  --chart-jail-3: #8A6D00;   /* yellow */
+  --chart-jail-4: #5B3FB8;   /* violet */
+  --chart-jail-5: #0E7A5F;   /* mint */
+  --chart-jail-6: #B3451E;   /* orange */
+  --chart-jail-7: #A8328C;   /* pink */
+  --chart-jail-8: #1D6E85;   /* sky */
   --chart-sshd: var(--chart-jail-1);
   --chart-asterisk: var(--chart-jail-2);
-  --chart-total: #0284c7;
-  --chart-map: #be185d;
-  --chart-grid: #d4d7e0;
-  --chart-text: #5c6078;
+  --chart-total: #333A4F;
+  --chart-average: #8A6D00;
+  --chart-map: #B02A8E;
+  --chart-grid: #C9CEDC;
+  --chart-text: #4A5068;
   --chart-bg: transparent;
 
-  --scrollbar-track: #ebedf2;
-  --scrollbar-thumb: #c4c7d4;
+  --scrollbar-track: #E9EBF1;
+  --scrollbar-thumb: #C9CEDC;
+
+  --scanline-color: rgba(10, 10, 18, 0.02);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2360667E' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
 }
 
 /* --- Global theme transition (targeted — avoids ECharts DOM performance hit) --- */
@@ -146,12 +158,16 @@
 .dashboard-header,
 .dashboard-footer,
 .card,
-.stat-card,
+.card::before,
+.stat-field,
 .btn,
+.btn::before,
 .ip-table tr,
 .ip-status-badge,
 .jail-report-card,
+.jail-report-card::before,
 .jail-toggle__btn,
+.jail-toggle__btn::before,
 .refresh-selector__select,
 .time-range-selector__select,
 .error-banner,
@@ -160,5 +176,5 @@
     background-color var(--transition-theme),
     color var(--transition-theme),
     border-color var(--transition-theme),
-    box-shadow var(--transition-theme);
+    filter var(--transition-theme);
 }

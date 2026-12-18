@@ -68,7 +68,7 @@
     "noData": "暫無資料"
   },
   "common": {
-    "timeFiltered": "⏱ 依時間範圍篩選",
+    "timeFiltered": "依時間範圍篩選",
     "loading": "載入資料中...",
     "other": "其他"
   },
@@ -116,7 +116,9 @@
     "skipToContent": "跳到主要內容"
   },
   "buttons": {
-    "toggleTheme": "切換主題"
+    "toggleTheme": "切換主題",
+    "themeDark": "深色",
+    "themeLight": "淺色"
   },
   "map": {
     "title": "攻擊排行來源",

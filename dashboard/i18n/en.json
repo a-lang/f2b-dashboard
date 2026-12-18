@@ -68,7 +68,7 @@
     "noData": "No data available"
   },
   "common": {
-    "timeFiltered": "⏱ Time Range Filtered",
+    "timeFiltered": "Time Range Filtered",
     "loading": "Loading data...",
     "other": "Other"
   },
@@ -116,7 +116,9 @@
     "skipToContent": "Skip to main content"
   },
   "buttons": {
-    "toggleTheme": "Toggle Theme"
+    "toggleTheme": "Toggle Theme",
+    "themeDark": "Dark",
+    "themeLight": "Light"
   },
   "map": {
     "title": "Top Attack Sources",

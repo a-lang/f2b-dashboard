@@ -181,9 +181,9 @@ const i18n = {
   updateToggleButton() {
     const toggleBtn = document.getElementById('lang-toggle');
     if (toggleBtn) {
-      // Update button text or icon based on current language
       const nextLang = this.currentLang === 'en' ? 'zh' : 'en';
       toggleBtn.dataset.nextLang = nextLang;
+      toggleBtn.textContent = this.currentLang === 'zh' ? '中' : 'EN';
       toggleBtn.title = this.t(`language.${nextLang === 'en' ? 'english' : 'chinese'}`);
     }
   },
